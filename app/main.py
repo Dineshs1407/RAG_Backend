@@ -46,7 +46,7 @@ async def lifespan(_: FastAPI):
                     """
                 )
             )
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Could not add semantic to the chunking_method enum")
 
     try:

@@ -11,7 +11,7 @@ class RetrainRequest(BaseModel):
 
     For fixed and recursive chunking, chunk_size and chunk_overlap are token counts.
     For semantic chunking, chunk_size is the maximum words per chunk and
-    chunk_overlap stores the split percentile (0–100).
+    chunk_overlap stores the split percentile (0-100).
     """
 
     chunking_method: ChunkingMethod = ChunkingMethod.fixed
@@ -30,11 +30,11 @@ class RetrainRequest(BaseModel):
         if self.chunking_method == ChunkingMethod.semantic:
             if not 50 <= self.chunk_size <= 2000:
                 raise ValueError(
-                    "For semantic chunking, chunk_size is max words and must be 50–2000"
+                    "For semantic chunking, chunk_size is max words and must be 50-2000"
                 )
             if self.chunk_overlap > 100:
                 raise ValueError(
-                    "For semantic chunking, chunk_overlap is the split percentile (0–100)"
+                    "For semantic chunking, chunk_overlap is the split percentile (0-100)"
                 )
             return self
         raise ValueError("Unsupported chunking method")

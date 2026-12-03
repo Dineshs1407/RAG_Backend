@@ -1,5 +1,5 @@
-from functools import cache
 import re
+from functools import cache
 
 from app.services.semantic.models import Sentence
 

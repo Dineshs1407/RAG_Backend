@@ -1,10 +1,12 @@
+import itertools
+
 import numpy as np
 
 
 def calculate_distances(embeddings: np.ndarray) -> list[float]:
     """Turn neighboring unit vectors into cosine distances."""
     distances: list[float] = []
-    for left, right in zip(embeddings, embeddings[1:]):
+    for left, right in itertools.pairwise(embeddings):
         similarity = float(np.clip(np.dot(left, right), -1, 1))
         distances.append(1 - similarity)
     return distances

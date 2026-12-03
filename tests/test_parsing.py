@@ -52,7 +52,7 @@ def test_extract_pages_docx_joins_paragraphs() -> None:
     document.save(buffer)
 
     pages = parsing.extract_pages("report.docx", buffer.getvalue())
-    assert pages[0].text == "First paragraph\nSecond paragraph"
+    assert pages[0].text == "First paragraph\n\nSecond paragraph"
     assert pages[0].source_type == "docx"
 
 

@@ -101,6 +101,30 @@ async def test_retrain_allows_recursive_chunking(
     job_mock.assert_awaited_once()
 
 
+async def test_retrain_allows_semantic_chunking(
+    client: AsyncClient,
+    mock_s3: MagicMock,
+    job_mock: AsyncMock,
+    db_session: AsyncSession,
+) -> None:
+    kb = KnowledgeBase(name="KB", description="d", s3_prefix="p/")
+    db_session.add(kb)
+    await db_session.commit()
+
+    response = await client.post(
+        f"/knowledge-bases/{kb.id}/retrain",
+        json={
+            **RETRAIN_BODY,
+            "chunking_method": "semantic",
+            "chunk_size": 350,
+            "chunk_overlap": 90,
+        },
+    )
+    assert response.status_code == 202
+    assert response.json()["chunking_method"] == "semantic"
+    job_mock.assert_awaited_once()
+
+
 async def test_get_latest_training_run(
     client: AsyncClient,
     mock_s3: MagicMock,

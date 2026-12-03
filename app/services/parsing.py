@@ -48,15 +48,15 @@ def extract_pages(filename: str, content: bytes) -> list[PageText]:
     converter = DocumentConverter(
         allowed_formats=[InputFormat.PDF, InputFormat.DOCX, InputFormat.MD],
         format_options={
-            InputFormat.PDF: PdfFormatOption(
-                pipeline_options=PdfPipelineOptions(do_ocr=True)
-            )
+            InputFormat.PDF: PdfFormatOption(pipeline_options=PdfPipelineOptions(do_ocr=True))
         },
     )
     with io.BytesIO(content) as stream:
         result = converter.convert(DocumentStream(name=f"upload{suffix}", stream=stream))
     if result.status != ConversionStatus.SUCCESS:
-        raise ValueError(f"Docling conversion did not complete for {filename}: {result.status.value}")
+        raise ValueError(
+            f"Docling conversion did not complete for {filename}: {result.status.value}"
+        )
 
     document = result.document
     if suffix == ".pdf":
