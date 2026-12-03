@@ -19,7 +19,9 @@ async def list_documents(
 ) -> list[Document]:
     kb = await db.get(KnowledgeBase, knowledge_base_id)
     if not kb:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Knowledge base not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Knowledge base not found"
+        )
 
     result = await db.execute(
         select(Document)
@@ -41,7 +43,9 @@ async def upload_document(
 ) -> Document:
     kb = await db.get(KnowledgeBase, knowledge_base_id)
     if not kb:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Knowledge base not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Knowledge base not found"
+        )
 
     filename = file.filename or "upload.bin"
     if not parsing.is_allowed_filename(filename):
@@ -65,7 +69,7 @@ async def upload_document(
             content=content,
             content_type=content_type,
         )
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Failed to upload to S3: {exc}",

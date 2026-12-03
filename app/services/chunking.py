@@ -1,6 +1,10 @@
 from dataclasses import dataclass
 
+import tiktoken
+
+from app.db.models import ChunkingMethod
 from app.services.parsing import PageText
+from app.services.recursive_chunking import recursive_chunk
 
 
 @dataclass
@@ -60,6 +64,7 @@ def chunk_pages(
     *,
     chunk_size: int,
     chunk_overlap: int,
+    chunking_method: ChunkingMethod = ChunkingMethod.fixed,
 ) -> list[TextChunk]:
     """Chunk each page/segment separately so PDF chunks never span pages."""
     results: list[TextChunk] = []

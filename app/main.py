@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
 from app.core.config import get_settings
 from app.db.base import Base
@@ -19,11 +20,12 @@ async def lifespan(_: FastAPI):
     settings = get_settings()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.execute(text("ALTER TYPE chunking_method ADD VALUE IF NOT EXISTS 'recursive'"))
 
     try:
         s3.ensure_bucket()
         logger.info("S3 bucket ready: %s", settings.s3_bucket)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Failed to ensure S3 bucket on startup")
 
     yield

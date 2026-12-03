@@ -26,7 +26,7 @@ async def run_training_job(training_run_id: UUID) -> None:
 
         try:
             await _execute_training(session, run, settings.embedding_dimensions)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.exception("Training run %s failed", training_run_id)
             run.status = TrainingStatus.failed
             run.error = str(exc)
@@ -61,6 +61,7 @@ async def _execute_training(
                 pages,
                 chunk_size=run.chunk_size,
                 chunk_overlap=run.chunk_overlap,
+                chunking_method=run.chunking_method,
             )
             if not chunks:
                 document.status = DocumentStatus.failed
@@ -92,7 +93,7 @@ async def _execute_training(
 
             total_chunks += len(chunks)
             document.status = DocumentStatus.indexed
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.exception("Failed to index document %s", document.id)
             document.status = DocumentStatus.failed
             document_error = str(exc)

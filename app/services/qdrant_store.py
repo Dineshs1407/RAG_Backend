@@ -17,12 +17,15 @@ def collection_name_for(knowledge_base_id: UUID) -> str:
     return f"kb_{str(knowledge_base_id).replace('-', '')}"
 
 
-def recreate_collection(collection_name: str, vector_size: int) -> None:
+def delete_collection(collection_name: str) -> None:
     client = get_qdrant_client()
     if client.collection_exists(collection_name):
         client.delete_collection(collection_name)
 
-    client.create_collection(
+
+def recreate_collection(collection_name: str, vector_size: int) -> None:
+    delete_collection(collection_name)
+    get_qdrant_client().create_collection(
         collection_name=collection_name,
         vectors_config=qmodels.VectorParams(
             size=vector_size,
