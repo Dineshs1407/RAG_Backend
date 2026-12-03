@@ -15,36 +15,27 @@ class TextChunk:
     source_type: str
 
 
-def fixed_chunk_text(
-    text: str,
-    *,
-    chunk_size: int,
-    chunk_overlap: int,
-    encoding: str = "cl100k_base",
-) -> list[str]:
-    """Split text into overlapping chunks of at most chunk_size tokens."""
-    if not text or not text.strip():
+def fixed_chunk_text(text: str, *, chunk_size: int, chunk_overlap: int) -> list[str]:
+    """Split text into token windows. Overlap larger than size still advances."""
+    if not text.strip():
         return []
-    if chunk_size <= 0:
-        raise ValueError("chunk_size must be positive")
-    if chunk_overlap < 0:
-        raise ValueError("chunk_overlap must be >= 0")
 
-    encoder = tiktoken.get_encoding(encoding)
+    encoder = tiktoken.get_encoding("cl100k_base")
     tokens = encoder.encode(text, disallowed_special=())
-    if not tokens:
-        return []
     if len(tokens) <= chunk_size:
         return [text]
 
-    step = max(chunk_size - chunk_overlap, 1)
+    step = chunk_size - chunk_overlap
+    if step <= 0:
+        step = 1
+
     chunks: list[str] = []
     start = 0
     while start < len(tokens):
         end = min(start + chunk_size, len(tokens))
-        chunk = encoder.decode(tokens[start:end]).strip()
-        if chunk:
-            chunks.append(chunk)
+        piece = encoder.decode(tokens[start:end]).strip()
+        if piece:
+            chunks.append(piece)
         if end >= len(tokens):
             break
         start += step
@@ -58,8 +49,10 @@ def chunk_pages(
     chunk_size: int,
     chunk_overlap: int,
     chunking_method: ChunkingMethod = ChunkingMethod.fixed,
+    document_id: str | None = None,
 ) -> list[TextChunk]:
-    """Chunk each page/segment separately so PDF chunks never span pages."""
+    """Chunk each page separately so chunks never span pages."""
+    del document_id
     results: list[TextChunk] = []
     global_index = 0
 
