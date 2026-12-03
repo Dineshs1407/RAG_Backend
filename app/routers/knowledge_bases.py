@@ -16,9 +16,7 @@ TAB_COLORS = ["#b45309", "#0f766e", "#1d4ed8", "#a16207", "#9f1239"]
 
 @router.get("", response_model=list[KnowledgeBaseResponse])
 async def list_knowledge_bases(db: AsyncSession = Depends(get_db)) -> list[KnowledgeBase]:
-    result = await db.execute(
-        select(KnowledgeBase).order_by(KnowledgeBase.created_at.desc())
-    )
+    result = await db.execute(select(KnowledgeBase).order_by(KnowledgeBase.created_at.desc()))
     return list(result.scalars().all())
 
 
@@ -48,7 +46,7 @@ async def create_knowledge_base(
 
     try:
         prefix = s3.create_knowledge_base_prefix(kb.id)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -68,5 +66,7 @@ async def get_knowledge_base(
 ) -> KnowledgeBase:
     kb = await db.get(KnowledgeBase, knowledge_base_id)
     if not kb:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Knowledge base not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Knowledge base not found"
+        )
     return kb

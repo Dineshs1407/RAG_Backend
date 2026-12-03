@@ -7,7 +7,8 @@ from app.core.config import get_settings
 from app.db.models import KnowledgeBase, TrainingRun, TrainingStatus
 from app.db.session import get_db
 from app.schemas.training import RetrainRequest, TrainingRunResponse
-from app.services import qdrant_store, training as training_service
+from app.services import qdrant_store
+from app.services import training as training_service
 
 router = APIRouter(tags=["training"])
 
@@ -25,7 +26,9 @@ async def retrain_knowledge_base(
 ) -> TrainingRun:
     kb = await db.get(KnowledgeBase, knowledge_base_id)
     if not kb:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Knowledge base not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Knowledge base not found"
+        )
 
     settings = get_settings()
     run = TrainingRun(

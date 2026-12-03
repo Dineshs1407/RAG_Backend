@@ -5,7 +5,6 @@ from pathlib import Path
 from docx import Document as DocxDocument
 from pypdf import PdfReader
 
-
 ALLOWED_EXTENSIONS = {".pdf", ".txt", ".md", ".docx"}
 ALLOWED_CONTENT_TYPES = {
     "application/pdf",

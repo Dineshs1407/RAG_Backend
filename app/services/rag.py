@@ -4,7 +4,6 @@ from uuid import UUID
 from app.core.config import get_settings
 from app.services import bedrock_embeddings, bedrock_llm, qdrant_store
 
-
 SYSTEM_PROMPT = (
     "You are Knowledge Chat, a careful assistant that answers only from the provided "
     "knowledge base excerpts. If the excerpts do not contain the answer, say you "
@@ -82,7 +81,10 @@ def retrieve_sources(*, knowledge_base_id: UUID, question: str) -> tuple[list[di
         boost = _section_match_score(text, sections)
         combined = vector_score + boost
         key = str(payload.get("chunk_id") or hit.id)
-        ranked[key] = (combined, _point_to_source(payload, knowledge_base_id=knowledge_base_id, score=combined))
+        ranked[key] = (
+            combined,
+            _point_to_source(payload, knowledge_base_id=knowledge_base_id, score=combined),
+        )
 
     # For "Section N" questions, force-include chunks that literally name that section.
     if sections:
@@ -114,8 +116,7 @@ def build_prompts(*, question: str, sources: list[dict]) -> tuple[str, str]:
             context_blocks.append(f"[{label} | {chunk_id}]\n{source.get('text') or ''}")
         context = "\n\n---\n\n".join(context_blocks)
         user_prompt = (
-            f"Excerpts:\n{context}\n\nQuestion: {question}\n\n"
-            "Answer using only the excerpts."
+            f"Excerpts:\n{context}\n\nQuestion: {question}\n\nAnswer using only the excerpts."
         )
     else:
         user_prompt = (
