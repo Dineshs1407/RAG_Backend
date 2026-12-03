@@ -10,30 +10,50 @@ class TextChunk:
     chunk_index: int
     source_type: str
 
+def snapped_spans(text: str, size: int, overlap: int) -> list[tuple[int, int]]:
+    if size <= 0:
+        raise ValueError("size must be positive")
+    if not 0 <= overlap < size:
+        raise ValueError("overlap must be >= 0 and smaller than size")
 
-def fixed_chunk_text(text: str, *, chunk_size: int, chunk_overlap: int) -> list[str]:
-    cleaned = " ".join(text.split())
-    if not cleaned:
-        return []
-
-    if len(cleaned) <= chunk_size:
-        return [cleaned]
-
-    chunks: list[str] = []
+    n = len(text)
+    spans = []
     start = 0
-    step = max(chunk_size - chunk_overlap, 1)
-
-    while start < len(cleaned):
-        end = min(start + chunk_size, len(cleaned))
-        chunk = cleaned[start:end].strip()
-        if chunk:
-            chunks.append(chunk)
-        if end >= len(cleaned):
+    while start < n:
+        end = min(start + size, n)
+        if end < n:
+            floor = start + size // 2
+            cut = text.rfind("\n", floor, end)
+            if cut == -1:
+                cut = text.rfind(" ", floor, end)
+            if cut != -1:
+                end = cut + 1
+        spans.append((start, end))
+        if end == n:
             break
-        start += step
 
+        next_start = max(end - overlap, start + 1)
+        snap = text.find("\n", next_start, end - 1)
+        if snap == -1:
+            snap = text.find(" ", next_start, end - 1)
+        if snap != -1:
+            next_start = snap + 1
+        start = next_start
+    return spans
+
+
+def fixed_chunk_text(text: str, *,doc_id: str, chunk_size: int, chunk_overlap: int) -> list[str]:
+    chunks = []
+    for i, (start, end) in enumerate(snapped_spans(text, chunk_size, chunk_overlap)):
+        chunks.append({
+            "chunk_id": f"{doc_id}-{i}",
+            "doc_id": doc_id,
+            "chunk_index": i,
+            "start": start,
+            "end": end,
+            "text": text[start:end],
+        })
     return chunks
-
 
 def chunk_pages(
     pages: list[PageText],
@@ -48,6 +68,7 @@ def chunk_pages(
     for page in pages:
         page_chunks = fixed_chunk_text(
             page.text,
+            doc_id=page.doc_id,
             chunk_size=chunk_size,
             chunk_overlap=chunk_overlap,
         )
