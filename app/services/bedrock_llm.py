@@ -65,21 +65,14 @@ def stream_answer(*, system_prompt: str, user_prompt: str) -> Iterator[StreamChu
         {"role": "user", "content": user_prompt},
     ]
 
-    try:
-        stream = client.chat.completions.create(
-            model=settings.bedrock_chat_model,
-            messages=messages,
-            temperature=1,
-            stream=True,
-            stream_options={"include_usage": True},
-        )
-    except Exception:
-        stream = client.chat.completions.create(
-            model=settings.bedrock_chat_model,
-            messages=messages,
-            temperature=1,
-            stream=True,
-        )
+    # Do not pass stream_options include_usage: on Bedrock (ergo) it buffers the
+    # full answer before the first token and the UI looks stuck for tens of seconds.
+    stream = client.chat.completions.create(
+        model=settings.bedrock_chat_model,
+        messages=messages,
+        temperature=1,
+        stream=True,
+    )
 
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
