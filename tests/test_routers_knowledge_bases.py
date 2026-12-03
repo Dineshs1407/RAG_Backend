@@ -71,3 +71,54 @@ async def test_get_knowledge_base_found_and_missing(
 
     missing = await client.get(f"/knowledge-bases/{uuid4()}")
     assert missing.status_code == 404
+
+
+async def test_delete_knowledge_base(
+    client: AsyncClient,
+    mock_s3: MagicMock,
+    mock_qdrant: MagicMock,
+    db_session: AsyncSession,
+    monkeypatch,
+) -> None:
+    from app.db.models import ChatThread, Document, DocumentStatus, TrainingRun
+    from app.services import qdrant_store, s3
+
+    delete_prefix = MagicMock()
+    delete_collection = MagicMock()
+    monkeypatch.setattr(s3, "delete_prefix", delete_prefix)
+    monkeypatch.setattr(qdrant_store, "delete_collection", delete_collection)
+
+    kb = KnowledgeBase(name="Gone", description="d", s3_prefix="gone-prefix/")
+    db_session.add(kb)
+    await db_session.flush()
+    db_session.add(
+        Document(
+            knowledge_base_id=kb.id,
+            filename="a.txt",
+            content_type="text/plain",
+            size_bytes=1,
+            s3_key="gone-prefix/a.txt",
+            status=DocumentStatus.uploaded,
+        )
+    )
+    db_session.add(
+        TrainingRun(
+            knowledge_base_id=kb.id,
+            chunk_size=100,
+            chunk_overlap=10,
+            embedding_model="m",
+            qdrant_collection="kb_gone",
+        )
+    )
+    db_session.add(ChatThread(knowledge_base_id=kb.id, title="Chat"))
+    await db_session.commit()
+    kb_id = kb.id
+
+    response = await client.delete(f"/knowledge-bases/{kb_id}")
+    assert response.status_code == 204
+    assert await db_session.get(KnowledgeBase, kb_id) is None
+    delete_prefix.assert_called_once_with("gone-prefix/")
+    delete_collection.assert_called_once_with(qdrant_store.collection_name_for(kb_id))
+
+    missing = await client.delete(f"/knowledge-bases/{uuid4()}")
+    assert missing.status_code == 404

@@ -67,3 +67,26 @@ def download_object(s3_key: str) -> bytes:
     settings = get_settings()
     response = get_s3_client().get_object(Bucket=settings.s3_bucket, Key=s3_key)
     return response["Body"].read()
+
+
+def delete_prefix(prefix: str) -> None:
+    """Delete all objects under an S3 prefix (best-effort)."""
+    if not prefix:
+        return
+    settings = get_settings()
+    client = get_s3_client()
+    continuation: str | None = None
+    while True:
+        kwargs: dict = {"Bucket": settings.s3_bucket, "Prefix": prefix}
+        if continuation:
+            kwargs["ContinuationToken"] = continuation
+        response = client.list_objects_v2(**kwargs)
+        objects = [{"Key": item["Key"]} for item in response.get("Contents") or []]
+        if objects:
+            client.delete_objects(
+                Bucket=settings.s3_bucket,
+                Delete={"Objects": objects, "Quiet": True},
+            )
+        if not response.get("IsTruncated"):
+            break
+        continuation = response.get("NextContinuationToken")

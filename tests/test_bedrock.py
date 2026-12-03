@@ -116,16 +116,17 @@ def test_stream_answer_yields_text_then_done_with_usage(fake_openai: MagicMock) 
     )
 
 
-def test_stream_answer_retries_without_usage_option(fake_openai: MagicMock) -> None:
-    fake_openai.chat.completions.create.side_effect = [
-        RuntimeError("stream_options unsupported"),
-        iter([SimpleNamespace(usage=None, choices=[])]),
-    ]
+def test_stream_answer_omits_include_usage(fake_openai: MagicMock) -> None:
+    fake_openai.chat.completions.create.return_value = iter(
+        [SimpleNamespace(usage=None, choices=[])]
+    )
 
     chunks = list(bedrock_llm.stream_answer(system_prompt="sys", user_prompt="usr"))
 
     assert chunks[-1].done is True
-    assert fake_openai.chat.completions.create.call_count == 2
+    kwargs = fake_openai.chat.completions.create.call_args.kwargs
+    assert "stream_options" not in kwargs
+    assert kwargs["stream"] is True
 
 
 def test_get_openai_bedrock_client_uses_bedrock_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:

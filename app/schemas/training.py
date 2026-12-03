@@ -8,16 +8,16 @@ from app.db.models import ChunkingMethod, TrainingStatus, VectorStore
 
 class RetrainRequest(BaseModel):
     chunking_method: ChunkingMethod = ChunkingMethod.fixed
-    chunk_size: int = Field(default=1000, ge=100, le=20000)
-    chunk_overlap: int = Field(default=200, ge=0, le=5000)
+    chunk_size: int = Field(default=512, ge=50, le=20000)
+    chunk_overlap: int = Field(default=50, ge=0, le=5000)
     vector_store: VectorStore = VectorStore.qdrant
 
     @model_validator(mode="after")
     def validate_overlap(self) -> "RetrainRequest":
         if self.chunk_overlap >= self.chunk_size:
             raise ValueError("chunk_overlap must be less than chunk_size")
-        if self.chunking_method != ChunkingMethod.fixed:
-            raise ValueError("Only fixed chunking is supported in v1")
+        if self.chunking_method not in (ChunkingMethod.fixed, ChunkingMethod.recursive):
+            raise ValueError("Unsupported chunking method")
         if self.vector_store != VectorStore.qdrant:
             raise ValueError("Only qdrant vector store is supported in v1")
         return self

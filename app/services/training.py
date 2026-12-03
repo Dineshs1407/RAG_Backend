@@ -61,6 +61,7 @@ async def _execute_training(
                 pages,
                 chunk_size=run.chunk_size,
                 chunk_overlap=run.chunk_overlap,
+                chunking_method=run.chunking_method,
             )
             if not chunks:
                 document.status = DocumentStatus.failed
