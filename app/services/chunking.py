@@ -62,6 +62,7 @@ def fixed_chunk_text(text: str, *,doc_id: str, chunk_size: int, chunk_overlap: i
 def chunk_pages(
     pages: list[PageText],
     *,
+    document_id: str,
     chunk_size: int,
     chunk_overlap: int,
     chunking_method: ChunkingMethod = ChunkingMethod.fixed,
@@ -73,14 +74,14 @@ def chunk_pages(
     for page in pages:
         page_chunks = fixed_chunk_text(
             page.text,
-            doc_id=page.doc_id,
+            doc_id=document_id,
             chunk_size=chunk_size,
             chunk_overlap=chunk_overlap,
         )
         for text in page_chunks:
             results.append(
                 TextChunk(
-                    text=text,
+                    text=text["text"],
                     page=page.page,
                     chunk_index=global_index,
                     source_type=page.source_type,

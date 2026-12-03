@@ -59,6 +59,7 @@ async def _execute_training(
             pages = parsing.extract_pages(document.filename, raw)
             chunks = chunking.chunk_pages(
                 pages,
+                document_id=str(document.id),
                 chunk_size=run.chunk_size,
                 chunk_overlap=run.chunk_overlap,
                 chunking_method=run.chunking_method,
