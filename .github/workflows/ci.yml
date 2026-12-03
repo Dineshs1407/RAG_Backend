@@ -105,7 +105,7 @@ jobs:
           enable-cache: true
 
       - name: Dependency audit (pip-audit)
-        run: uv export --no-dev --format requirements-txt | uvx pip-audit -r /dev/stdin
+        run: uv export --no-dev --no-emit-project --no-hashes --format requirements-txt | uvx pip-audit -r /dev/stdin
 
       - name: Secret scan (gitleaks)
         uses: gitleaks/gitleaks-action@v2
