@@ -1,10 +1,7 @@
 from dataclasses import dataclass
 
-import tiktoken
-
 from app.db.models import ChunkingMethod
 from app.services.parsing import PageText
-from app.services.recursive_chunking import recursive_chunk
 
 
 @dataclass
