@@ -84,9 +84,9 @@ async def test_delete_knowledge_base(
     from app.services import qdrant_store, s3
 
     delete_prefix = MagicMock()
-    delete_collection = MagicMock()
+    delete_index = MagicMock()
     monkeypatch.setattr(s3, "delete_prefix", delete_prefix)
-    monkeypatch.setattr(qdrant_store, "delete_collection", delete_collection)
+    monkeypatch.setattr(qdrant_store, "delete_knowledge_base_index", delete_index)
 
     kb = KnowledgeBase(name="Gone", description="d", s3_prefix="gone-prefix/")
     db_session.add(kb)
@@ -118,7 +118,7 @@ async def test_delete_knowledge_base(
     assert response.status_code == 204
     assert await db_session.get(KnowledgeBase, kb_id) is None
     delete_prefix.assert_called_once_with("gone-prefix/")
-    delete_collection.assert_called_once_with(qdrant_store.collection_name_for(kb_id))
+    delete_index.assert_called_once_with(kb_id)
 
     missing = await client.delete(f"/knowledge-bases/{uuid4()}")
     assert missing.status_code == 404

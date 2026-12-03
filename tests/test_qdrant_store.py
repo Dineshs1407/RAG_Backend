@@ -3,6 +3,8 @@ from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
+from httpx import Headers
+from qdrant_client.http.exceptions import UnexpectedResponse
 
 from app.services import qdrant_store
 
@@ -30,41 +32,128 @@ def test_collection_name_strips_dashes() -> None:
     assert qdrant_store.collection_name_for(kb_id) == f"kb_{kb_id.hex}"
 
 
-def test_recreate_collection_deletes_existing_first(fake_client: MagicMock) -> None:
+def _collections(fake_client: MagicMock, *names: str) -> None:
+    fake_client.get_collections.return_value = SimpleNamespace(
+        collections=[SimpleNamespace(name=name) for name in names]
+    )
+
+
+def _aliases(fake_client: MagicMock, **aliases: str) -> None:
+    fake_client.get_aliases.return_value = SimpleNamespace(
+        aliases=[
+            SimpleNamespace(alias_name=alias, collection_name=target)
+            for alias, target in aliases.items()
+        ]
+    )
+
+
+def _qdrant_error(status_code: int) -> UnexpectedResponse:
+    return UnexpectedResponse(
+        status_code=status_code, reason_phrase="error", content=b"", headers=Headers()
+    )
+
+
+def test_run_collection_name_is_under_the_kb_prefix() -> None:
+    kb_id, run_id = uuid4(), uuid4()
+    name = qdrant_store.run_collection_name(kb_id, run_id)
+    assert name == f"kb_{kb_id.hex}_run_{run_id.hex}"
+
+
+def test_create_collection_replaces_existing(fake_client: MagicMock) -> None:
     fake_client.collection_exists.return_value = True
-    qdrant_store.recreate_collection("kb_x", 1024)
+    qdrant_store.create_collection("kb_x_run_1", 1024)
 
-    fake_client.delete_collection.assert_called_once_with("kb_x")
-    fake_client.create_collection.assert_called_once()
+    fake_client.delete_collection.assert_called_once_with("kb_x_run_1")
+    assert fake_client.create_collection.call_args.kwargs["collection_name"] == "kb_x_run_1"
 
 
-def test_recreate_collection_creates_when_missing(fake_client: MagicMock) -> None:
+def test_create_collection_creates_when_missing(fake_client: MagicMock) -> None:
     fake_client.collection_exists.return_value = False
-    qdrant_store.recreate_collection("kb_x", 1024)
+    qdrant_store.create_collection("kb_x_run_1", 1024)
 
     fake_client.delete_collection.assert_not_called()
     fake_client.create_collection.assert_called_once()
 
 
-def test_upsert_chunks_noop_on_empty(fake_client: MagicMock) -> None:
-    qdrant_store.upsert_chunks(collection_name="kb_x", vectors=[], payloads=[])
+def test_delete_collection_ignores_missing_and_aliases(fake_client: MagicMock) -> None:
+    _collections(fake_client, "kb_x_run_1")
+    qdrant_store.delete_collection("kb_x")  # an alias name, not a collection
+    fake_client.delete_collection.assert_not_called()
+
+    qdrant_store.delete_collection("kb_x_run_1")
+    fake_client.delete_collection.assert_called_once_with("kb_x_run_1")
+
+
+def test_point_alias_to_swaps_atomically_and_returns_previous(fake_client: MagicMock) -> None:
+    _aliases(fake_client, kb_x="kb_x_run_old")
+    _collections(fake_client, "kb_x_run_old", "kb_x_run_new")
+
+    previous = qdrant_store.point_alias_to("kb_x", "kb_x_run_new")
+
+    assert previous == "kb_x_run_old"
+    operations = fake_client.update_collection_aliases.call_args.kwargs["change_aliases_operations"]
+    assert len(operations) == 2  # delete + create in one request
+    assert operations[1].create_alias.collection_name == "kb_x_run_new"
+    fake_client.delete_collection.assert_not_called()
+
+
+def test_point_alias_to_replaces_legacy_collection_with_alias_name(
+    fake_client: MagicMock,
+) -> None:
+    _aliases(fake_client)
+    _collections(fake_client, "kb_x", "kb_x_run_new")
+
+    previous = qdrant_store.point_alias_to("kb_x", "kb_x_run_new")
+
+    assert previous is None
+    fake_client.delete_collection.assert_called_once_with("kb_x")
+    operations = fake_client.update_collection_aliases.call_args.kwargs["change_aliases_operations"]
+    assert len(operations) == 1
+
+
+def test_upsert_points_batches(fake_client: MagicMock) -> None:
+    count = qdrant_store.UPSERT_BATCH_SIZE + 1
+    qdrant_store.upsert_points(
+        collection_name="kb_x_run_1",
+        ids=[str(uuid4()) for _ in range(count)],
+        vectors=[[0.1, 0.2]] * count,
+        payloads=[{"level": "leaf"}] * count,
+    )
+    assert fake_client.upsert.call_count == 2
+    first = fake_client.upsert.call_args_list[0].kwargs
+    assert first["collection_name"] == "kb_x_run_1"
+    assert first["points"][0].payload == {"level": "leaf"}
+
+
+def test_upsert_points_noop_on_empty(fake_client: MagicMock) -> None:
+    qdrant_store.upsert_points(collection_name="kb_x", ids=[], vectors=[], payloads=[])
     fake_client.upsert.assert_not_called()
 
 
-def test_upsert_chunks_sends_points(fake_client: MagicMock) -> None:
-    qdrant_store.upsert_chunks(
-        collection_name="kb_x",
-        vectors=[[0.1, 0.2]],
-        payloads=[{"text": "hello"}],
-    )
-    kwargs = fake_client.upsert.call_args.kwargs
-    assert kwargs["collection_name"] == "kb_x"
-    assert kwargs["points"][0].payload == {"text": "hello"}
+def test_delete_knowledge_base_index_removes_alias_and_all_collections(
+    fake_client: MagicMock,
+) -> None:
+    kb_id = uuid4()
+    alias = qdrant_store.collection_name_for(kb_id)
+    _aliases(fake_client, **{alias: f"{alias}_run_a"})
+    _collections(fake_client, f"{alias}_run_a", f"{alias}_run_b", "kb_other")
+
+    qdrant_store.delete_knowledge_base_index(kb_id)
+
+    fake_client.update_collection_aliases.assert_called_once()
+    deleted = {call.args[0] for call in fake_client.delete_collection.call_args_list}
+    assert deleted == {f"{alias}_run_a", f"{alias}_run_b"}
 
 
-def test_search_returns_empty_when_collection_missing(fake_client: MagicMock) -> None:
-    fake_client.collection_exists.return_value = False
+def test_search_returns_empty_when_index_missing(fake_client: MagicMock) -> None:
+    fake_client.query_points.side_effect = _qdrant_error(404)
     assert qdrant_store.search(collection_name="kb_x", query_vector=[0.1], top_k=3) == []
+
+
+def test_search_reraises_other_errors(fake_client: MagicMock) -> None:
+    fake_client.query_points.side_effect = _qdrant_error(500)
+    with pytest.raises(UnexpectedResponse):
+        qdrant_store.search(collection_name="kb_x", query_vector=[0.1], top_k=3)
 
 
 def test_search_returns_points(fake_client: MagicMock) -> None:

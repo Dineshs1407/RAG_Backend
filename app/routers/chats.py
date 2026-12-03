@@ -20,8 +20,6 @@ from app.db.models import (
     ChatThread,
     KnowledgeBase,
     MessageRole,
-    TrainingRun,
-    TrainingStatus,
 )
 from app.db.session import get_db
 from app.schemas.chat import (
@@ -141,21 +139,12 @@ async def post_message(
     db.add(user_message)
     await db.flush()
 
-    latest_run_result = await db.execute(
-        select(TrainingRun)
-        .where(
-            TrainingRun.knowledge_base_id == thread.knowledge_base_id,
-            TrainingRun.status == TrainingStatus.succeeded,
-        )
-        .order_by(TrainingRun.finished_at.desc())
-        .limit(1)
-    )
-    latest_run = latest_run_result.scalar_one_or_none()
+    latest_run = await rag.active_training_run(db, thread.knowledge_base_id)
 
     started = perf_counter()
     try:
-        answer = await asyncio.to_thread(
-            rag.answer_question,
+        answer = await rag.answer_question(
+            db,
             knowledge_base_id=thread.knowledge_base_id,
             question=user_message.content,
         )
@@ -248,16 +237,7 @@ async def stream_message(
             },
         )
 
-        latest_run_result = await db.execute(
-            select(TrainingRun)
-            .where(
-                TrainingRun.knowledge_base_id == knowledge_base_id,
-                TrainingRun.status == TrainingStatus.succeeded,
-            )
-            .order_by(TrainingRun.finished_at.desc())
-            .limit(1)
-        )
-        latest_run = latest_run_result.scalar_one_or_none()
+        latest_run = await rag.active_training_run(db, knowledge_base_id)
 
         started = perf_counter()
         ttft_ms: int | None = None
@@ -267,8 +247,8 @@ async def stream_message(
         total_tokens: int | None = None
 
         try:
-            sources, scores = await asyncio.to_thread(
-                rag.retrieve_sources,
+            sources, scores = await rag.retrieve_sources(
+                db,
                 knowledge_base_id=knowledge_base_id,
                 question=content,
             )

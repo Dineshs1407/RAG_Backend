@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     )
     rag_top_k: int = Field(default=5, alias="RAG_TOP_K")
     embedding_dimensions: int = Field(default=1024, alias="EMBEDDING_DIMENSIONS")
+    # Apply database migrations on startup. Set false where migrations run as a
+    # separate deploy step (`uv run alembic upgrade head`).
+    auto_migrate: bool = Field(default=True, alias="AUTO_MIGRATE")
 
     @model_validator(mode="after")
     def resolve_bedrock_api_key(self) -> "Settings":

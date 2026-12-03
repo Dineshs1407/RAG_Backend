@@ -24,6 +24,7 @@ dependencies = [
   "numpy>=2.1",
   "sentence-transformers>=3.3",
   "spacy>=3.8",
+  "alembic>=1.14",
 ]
 
 [project.scripts]
@@ -55,7 +56,7 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM", "RUF", "ASYNC", "S", 
 ignore = ["B008", "S104", "UP042"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106"]
+"tests/**" = ["S101", "S105", "S106", "S311"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

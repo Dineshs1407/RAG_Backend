@@ -15,6 +15,7 @@ class KnowledgeBaseResponse(BaseModel):
     description: str
     s3_prefix: str
     tab_color: str
+    active_training_run_id: UUID | None = None
     created_at: datetime
     updated_at: datetime
 

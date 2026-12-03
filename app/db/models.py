@@ -7,10 +7,12 @@ from sqlalchemy import (
     Enum,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -35,6 +37,20 @@ class ChunkingMethod(str, enum.Enum):
     fixed = "fixed"
     recursive = "recursive"
     semantic = "semantic"
+    hierarchical = "hierarchical"
+
+
+class ChunkLevel(str, enum.Enum):
+    """Where a chunk sits in its chunking hierarchy.
+
+    leaf   -- a fixed-size chunk: embedded, searched and sent to the model as-is.
+    parent -- a large hierarchical chunk: never embedded, sent to the model as context.
+    child  -- a small hierarchical chunk cut from a parent: embedded and searched.
+    """
+
+    leaf = "leaf"
+    parent = "parent"
+    child = "child"
 
 
 class VectorStore(str, enum.Enum):
@@ -55,6 +71,18 @@ class KnowledgeBase(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False)
     s3_prefix: Mapped[str] = mapped_column(String(512), nullable=False)
     tab_color: Mapped[str] = mapped_column(String(32), nullable=False, default="#b45309")
+    # The training run whose index chat currently searches. Swapped only when a
+    # new run finishes successfully, so a failed retrain never breaks chat.
+    active_training_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(
+            "training_runs.id",
+            name="fk_knowledge_bases_active_training_run_id",
+            ondelete="SET NULL",
+            use_alter=True,
+        ),
+        nullable=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -66,7 +94,10 @@ class KnowledgeBase(Base):
     )
 
     documents: Mapped[list["Document"]] = relationship(back_populates="knowledge_base")
-    training_runs: Mapped[list["TrainingRun"]] = relationship(back_populates="knowledge_base")
+    training_runs: Mapped[list["TrainingRun"]] = relationship(
+        back_populates="knowledge_base",
+        foreign_keys="TrainingRun.knowledge_base_id",
+    )
     chat_threads: Mapped[list["ChatThread"]] = relationship(back_populates="knowledge_base")
 
 
@@ -95,6 +126,15 @@ class Document(Base):
 
 class TrainingRun(Base):
     __tablename__ = "training_runs"
+    __table_args__ = (
+        # At most one unfinished (pending/running) run per knowledge base.
+        Index(
+            "uq_training_runs_one_active_per_kb",
+            "knowledge_base_id",
+            unique=True,
+            postgresql_where=text("status IN ('pending', 'running')"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     knowledge_base_id: Mapped[uuid.UUID] = mapped_column(
@@ -110,17 +150,26 @@ class TrainingRun(Base):
         nullable=False,
         default=ChunkingMethod.fixed,
     )
-    chunk_size: Mapped[int] = mapped_column(Integer, nullable=False)
-    chunk_overlap: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Fixed chunking settings (characters). Null for other methods.
+    chunk_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    chunk_overlap: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Full method-specific settings, e.g. hierarchical parent/child sizes in
+    # tokens plus the character values they were converted to.
+    chunking_config: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     vector_store: Mapped[VectorStore] = mapped_column(
         Enum(VectorStore, name="vector_store"),
         nullable=False,
         default=VectorStore.qdrant,
     )
     embedding_model: Mapped[str] = mapped_column(String(255), nullable=False)
+    # The physical Qdrant collection this run writes to (one per run). Chat
+    # reaches it through the knowledge base's alias once the run is active.
     qdrant_collection: Mapped[str] = mapped_column(String(255), nullable=False)
     doc_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Number of searchable (embedded) chunks: leaf chunks or child chunks.
     chunk_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Number of parent chunks (hierarchical only).
+    parent_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -128,7 +177,60 @@ class TrainingRun(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
-    knowledge_base: Mapped[KnowledgeBase] = relationship(back_populates="training_runs")
+    knowledge_base: Mapped[KnowledgeBase] = relationship(
+        back_populates="training_runs",
+        foreign_keys=[knowledge_base_id],
+    )
+
+
+class Chunk(Base):
+    """One chunk of one document, produced by one training run.
+
+    Postgres is the source of truth for chunk text. Qdrant only holds vectors
+    for searchable chunks (leaf/child), using this row's id as the point id.
+    """
+
+    __tablename__ = "chunks"
+    __table_args__ = (
+        Index("ix_chunks_training_run_id", "training_run_id"),
+        Index("ix_chunks_parent_id", "parent_id"),
+        Index("ix_chunks_document_id", "document_id"),
+        Index("ix_chunks_knowledge_base_id", "knowledge_base_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    training_run_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("training_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    knowledge_base_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("knowledge_bases.id", ondelete="CASCADE"), nullable=False
+    )
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), nullable=False
+    )
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("chunks.id", ondelete="CASCADE"), nullable=True
+    )
+    level: Mapped[ChunkLevel] = mapped_column(Enum(ChunkLevel, name="chunk_level"), nullable=False)
+    # First and last page the chunk covers (PDF only). Fixed and recursive
+    # chunks stay within one page; hierarchical chunks may span pages.
+    page: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    page_end: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Heading path of the section the chunk starts in, e.g. "3 Refunds > 3.2 Exceptions".
+    section: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Order of the chunk among chunks of the same level in its document.
+    chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Character offsets: into the document text for hierarchical chunks, into
+    # the page text for fixed/recursive chunks (None if it could not be located).
+    char_start: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    char_end: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    char_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    # tiktoken cl100k_base tokens, the unit every chunking method is sized in.
+    token_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
 
 class ChatThread(Base):

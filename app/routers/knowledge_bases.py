@@ -88,7 +88,6 @@ async def delete_knowledge_base(
         )
 
     prefix = kb.s3_prefix
-    collection = qdrant_store.collection_name_for(knowledge_base_id)
 
     # DB FKs use ON DELETE CASCADE for documents, training_runs, chat_threads
     # (and threads cascade to messages/metrics). Use SQL DELETE so the ORM does
@@ -102,7 +101,7 @@ async def delete_knowledge_base(
         logger.exception("Failed to delete S3 prefix for knowledge base %s", knowledge_base_id)
 
     try:
-        await asyncio.to_thread(qdrant_store.delete_collection, collection)
+        await asyncio.to_thread(qdrant_store.delete_knowledge_base_index, knowledge_base_id)
     except Exception:
         logger.exception(
             "Failed to delete Qdrant collection for knowledge base %s", knowledge_base_id

@@ -44,9 +44,27 @@ async def _succeeded_run(session: AsyncSession, kb: KnowledgeBase) -> TrainingRu
         finished_at=datetime.now(UTC),
     )
     session.add(run)
+    await session.flush()
+    kb.active_training_run_id = run.id  # chat uses the knowledge base's active run
     await session.commit()
     await session.refresh(run)
     return run
+
+
+def _returning(value):
+    """An async stand-in for rag.answer_question / rag.retrieve_sources."""
+
+    async def _fake(db, **kwargs):
+        return value
+
+    return _fake
+
+
+def _raising(message: str):
+    async def _fake(db, **kwargs):
+        raise RuntimeError(message)
+
+    return _fake
 
 
 def _answer(**overrides) -> dict:
@@ -142,7 +160,7 @@ async def test_post_message_without_training_run(
     db_session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(rag, "answer_question", lambda **kwargs: _answer())
+    monkeypatch.setattr(rag, "answer_question", _returning(_answer()))
     kb = await _kb(db_session)
     thread = await _thread(db_session, kb)
 
@@ -160,7 +178,7 @@ async def test_post_message_links_latest_training_run(
     db_session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(rag, "answer_question", lambda **kwargs: _answer())
+    monkeypatch.setattr(rag, "answer_question", _returning(_answer()))
     kb = await _kb(db_session)
     run = await _succeeded_run(db_session, kb)
     thread = await _thread(db_session, kb)
@@ -179,10 +197,7 @@ async def test_post_message_reports_generation_failure(
     db_session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def _boom(**kwargs):
-        raise RuntimeError("model unavailable")
-
-    monkeypatch.setattr(rag, "answer_question", _boom)
+    monkeypatch.setattr(rag, "answer_question", _raising("model unavailable"))
     kb = await _kb(db_session)
     thread = await _thread(db_session, kb)
 
@@ -214,7 +229,7 @@ async def test_stream_emits_full_event_sequence(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     source = {"chunk_id": "c1", "filename": "a.txt", "page": None, "text": "t", "score": 0.8}
-    monkeypatch.setattr(rag, "retrieve_sources", lambda **kwargs: ([source], [0.8]))
+    monkeypatch.setattr(rag, "retrieve_sources", _returning(([source], [0.8])))
     monkeypatch.setattr(
         bedrock_llm,
         "stream_answer",
@@ -251,10 +266,7 @@ async def test_stream_reports_retrieval_error(
     db_session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def _boom(**kwargs):
-        raise RuntimeError("vector store down")
-
-    monkeypatch.setattr(rag, "retrieve_sources", _boom)
+    monkeypatch.setattr(rag, "retrieve_sources", _raising("vector store down"))
     kb = await _kb(db_session)
     thread = await _thread(db_session, kb)
 
@@ -270,7 +282,7 @@ async def test_stream_reports_llm_error_mid_stream(
     db_session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(rag, "retrieve_sources", lambda **kwargs: ([], []))
+    monkeypatch.setattr(rag, "retrieve_sources", _returning(([], [])))
 
     def _partial(**kwargs):
         yield StreamChunk(text="partial")
