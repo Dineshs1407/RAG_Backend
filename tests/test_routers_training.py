@@ -89,7 +89,12 @@ async def test_retrain_allows_recursive_chunking(
 
     response = await client.post(
         f"/knowledge-bases/{kb.id}/retrain",
-        json={**RETRAIN_BODY, "chunking_method": "recursive", "chunk_size": 512, "chunk_overlap": 50},
+        json={
+            **RETRAIN_BODY,
+            "chunking_method": "recursive",
+            "chunk_size": 512,
+            "chunk_overlap": 50,
+        },
     )
     assert response.status_code == 202
     assert response.json()["chunking_method"] == "recursive"

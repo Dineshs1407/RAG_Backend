@@ -98,12 +98,12 @@ async def delete_knowledge_base(
 
     try:
         await asyncio.to_thread(s3.delete_prefix, prefix)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Failed to delete S3 prefix for knowledge base %s", knowledge_base_id)
 
     try:
         await asyncio.to_thread(qdrant_store.delete_collection, collection)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception(
             "Failed to delete Qdrant collection for knowledge base %s", knowledge_base_id
         )
