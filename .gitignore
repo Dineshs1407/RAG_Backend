@@ -9,3 +9,8 @@ __pycache__/
 dist/
 build/
 .DS_Store
+
+# Test coverage output
+.coverage
+coverage.xml
+htmlcov/

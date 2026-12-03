@@ -51,7 +51,9 @@ async def create_chat_thread(
 ) -> ChatThread:
     kb = await db.get(KnowledgeBase, knowledge_base_id)
     if not kb:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Knowledge base not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Knowledge base not found"
+        )
 
     thread = ChatThread(
         knowledge_base_id=knowledge_base_id,
@@ -73,7 +75,9 @@ async def list_chat_threads(
 ) -> list[ChatThread]:
     kb = await db.get(KnowledgeBase, knowledge_base_id)
     if not kb:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Knowledge base not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Knowledge base not found"
+        )
 
     result = await db.execute(
         select(ChatThread)
@@ -109,7 +113,9 @@ async def list_messages(
     if not messages:
         thread = await db.get(ChatThread, thread_id)
         if not thread:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chat thread not found")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Chat thread not found"
+            )
     return messages
 
 
@@ -153,7 +159,7 @@ async def post_message(
             knowledge_base_id=thread.knowledge_base_id,
             question=user_message.content,
         )
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Chat generation failed: {exc}",
@@ -212,7 +218,9 @@ async def stream_message(
 
     content = payload.content.strip()
     if not content:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Message content is required")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Message content is required"
+        )
 
     knowledge_base_id = thread.knowledge_base_id
     settings = get_settings()
@@ -234,7 +242,9 @@ async def stream_message(
                 "thread_id": str(thread_id),
                 "role": "user",
                 "content": user_message.content,
-                "created_at": user_message.created_at.isoformat() if user_message.created_at else None,
+                "created_at": user_message.created_at.isoformat()
+                if user_message.created_at
+                else None,
             },
         )
 
@@ -276,7 +286,7 @@ async def stream_message(
                     ):
                         token_queue.put(("chunk", chunk))
                     token_queue.put(("end", None))
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     token_queue.put(("error", exc))
 
             threading.Thread(target=produce_tokens, daemon=True).start()
@@ -363,7 +373,7 @@ async def stream_message(
                     }
                 },
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             await db.rollback()
             yield _sse("error", {"detail": str(exc)})
 

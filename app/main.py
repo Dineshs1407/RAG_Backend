@@ -23,7 +23,7 @@ async def lifespan(_: FastAPI):
     try:
         s3.ensure_bucket()
         logger.info("S3 bucket ready: %s", settings.s3_bucket)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Failed to ensure S3 bucket on startup")
 
     yield
