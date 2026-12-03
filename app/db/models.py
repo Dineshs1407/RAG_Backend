@@ -34,6 +34,7 @@ class TrainingStatus(str, enum.Enum):
 class ChunkingMethod(str, enum.Enum):
     fixed = "fixed"
     recursive = "recursive"
+    semantic = "semantic"
 
 
 class VectorStore(str, enum.Enum):

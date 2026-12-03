@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import UTC, datetime
 from uuid import UUID
@@ -6,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.db.models import Document, DocumentStatus, TrainingRun, TrainingStatus
+from app.db.models import ChunkingMethod, Document, DocumentStatus, TrainingRun, TrainingStatus
 from app.db.session import SessionLocal
 from app.services import bedrock_embeddings, chunking, parsing, qdrant_store, s3
 
@@ -56,13 +57,24 @@ async def _execute_training(
     for document in documents:
         try:
             raw = s3.download_object(document.s3_key)
-            pages = parsing.extract_pages(document.filename, raw)
-            chunks = chunking.chunk_pages(
-                pages,
-                chunk_size=run.chunk_size,
-                chunk_overlap=run.chunk_overlap,
-                chunking_method=run.chunking_method,
-            )
+            pages = await asyncio.to_thread(parsing.extract_pages, document.filename, raw)
+            if run.chunking_method == ChunkingMethod.semantic:
+                from app.services.semantic import chunk_pages as semantic_chunk_pages
+
+                chunks = await asyncio.to_thread(
+                    semantic_chunk_pages,
+                    pages,
+                    percentile=float(run.chunk_overlap),
+                    max_words=run.chunk_size,
+                )
+            else:
+                chunks = await asyncio.to_thread(
+                    chunking.chunk_pages,
+                    pages,
+                    chunk_size=run.chunk_size,
+                    chunk_overlap=run.chunk_overlap,
+                    chunking_method=run.chunking_method,
+                )
             if not chunks:
                 document.status = DocumentStatus.failed
                 continue
@@ -101,7 +113,7 @@ async def _execute_training(
                 run.error = document_error
 
     if not all_vectors:
-        raise ValueError("No chunks were produced from uploaded documents")
+        raise ValueError(run.error or "No chunks were produced from uploaded documents")
 
     qdrant_store.upsert_chunks(
         collection_name=collection,

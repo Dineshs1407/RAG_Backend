@@ -22,6 +22,33 @@ async def lifespan(_: FastAPI):
         await conn.run_sync(Base.metadata.create_all)
         await conn.execute(text("ALTER TYPE chunking_method ADD VALUE IF NOT EXISTS 'recursive'"))
 
+    # create_all does not add values to an enum that already exists.
+    try:
+        async with engine.connect() as conn:
+            conn = await conn.execution_options(isolation_level="AUTOCOMMIT")
+            await conn.execute(
+                text(
+                    """
+                    DO $$
+                    BEGIN
+                        IF EXISTS (SELECT 1 FROM pg_type WHERE typname = 'chunking_method')
+                           AND NOT EXISTS (
+                                SELECT 1
+                                FROM pg_enum AS enum_value
+                                JOIN pg_type AS enum_type ON enum_value.enumtypid = enum_type.oid
+                                WHERE enum_type.typname = 'chunking_method'
+                                  AND enum_value.enumlabel = 'semantic'
+                           ) THEN
+                            ALTER TYPE chunking_method ADD VALUE 'semantic';
+                        END IF;
+                    END
+                    $$;
+                    """
+                )
+            )
+    except Exception:  # noqa: BLE001
+        logger.exception("Could not add semantic to the chunking_method enum")
+
     try:
         s3.ensure_bucket()
         logger.info("S3 bucket ready: %s", settings.s3_bucket)
