@@ -46,3 +46,28 @@ def test_rejects_binary_txt():
 
 def test_extension_is_case_insensitive():
     assert validate_upload("NOTES.TXT", b"hello", 10 * MB) == "txt"
+
+
+def test_accepts_utf16_txt_with_bom():
+    # Windows Notepad "Unicode" files are UTF-16: full of zero bytes, but text.
+    assert validate_upload("a.txt", "Hello world".encode("utf-16"), 10 * MB) == "txt"
+
+
+def test_upload_limit_cannot_be_raised_above_10mb(monkeypatch):
+    from pydantic import ValidationError as SettingsError
+
+    from ingestion.config import Settings
+
+    monkeypatch.setenv("MAX_UPLOAD_MB", "20")
+    with pytest.raises(SettingsError):
+        Settings()
+
+
+def test_zero_txt_lines_per_page_is_refused(monkeypatch):
+    from pydantic import ValidationError as SettingsError
+
+    from ingestion.config import Settings
+
+    monkeypatch.setenv("TXT_LINES_PER_PAGE", "0")
+    with pytest.raises(SettingsError):
+        Settings()

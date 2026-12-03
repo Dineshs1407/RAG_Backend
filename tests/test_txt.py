@@ -51,3 +51,14 @@ def test_txt_end_to_end(local_storage):
     assert [b.order for b in parsed.text_blocks] == list(range(1, len(parsed.text_blocks) + 1))
     for page in parsed.pages:
         assert (local_storage / page.text_s3_key).is_file()
+
+    md = (local_storage / parsed.markdown_s3_key).read_text()
+    assert md.count("<!-- page ") == 3
+
+
+def test_utf16_txt_end_to_end(local_storage):
+    manifest = ingest_file("kb1", "notes.txt", "1. Intro\nhello\f2. Next\nbye".encode("utf-16"))
+    assert manifest.status == "parsed", manifest.error
+    assert manifest.page_count == 2
+    parsed = load_parsed("kb1", manifest.document_id)
+    assert [b.text for b in parsed.text_blocks] == ["1. Intro", "hello", "2. Next", "bye"]

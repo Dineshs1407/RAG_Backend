@@ -50,9 +50,45 @@ def test_pdf_5_pages_2_tables_1_image(sample_pdf, local_storage):
     refs = [(b.type, b.ref_no, b.page) for b in parsed.text_blocks if b.type.endswith("_ref")]
     assert refs == [("table_ref", 1, 2), ("table_ref", 2, 3), ("image_ref", 1, 4)]
 
-    # headings build the section path used by Dev B
-    finance_table = parsed.tables[0]
-    assert any("Finance" in s for s in finance_table.section_path)
+    # headings build a NESTED section path: title > 1. Introduction > 1.1 Scope
+    headings = [(b.type, b.level, b.text) for b in parsed.text_blocks if b.type in ("title", "heading")]
+    assert headings[0] == ("title", 0, "Annual Report 2026")
+    scope = next(b for b in parsed.text_blocks if b.text == "1.1 Scope")
+    assert scope.level == 2
+    assert scope.section_path == ["Annual Report 2026", "1. Introduction", "1.1 Scope"]
+    assert parsed.tables[0].section_path == ["Annual Report 2026", "2. Finance"]
+
+    # ONE Markdown file: 5 page sections, tables inline, image linked to a real file
+    md_path = local_storage / parsed.markdown_s3_key
+    md = md_path.read_text()
+    assert [md.count(f"<!-- page {p} of 5 -->") for p in range(1, 6)] == [1, 1, 1, 1, 1]
+    assert "| Q3" in md
+    assert "![Figure 1: Revenue per quarter](images/image_01_p4.png)" in md
+    assert (md_path.parent / "images/image_01_p4.png").is_file()
+    assert md.index("<!-- page 4 of 5 -->") < md.index("![Figure 1") < md.index("<!-- page 5 of 5 -->")
+    assert manifest.markdown_s3_key == parsed.markdown_s3_key
+
+
+def test_table_drawn_as_picture_keeps_its_text(local_storage):
+    """Docling may label a plain grid table as a picture; its cells must not be lost."""
+    import io
+
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle
+
+    rows = [["Row", "Value", "Note"]] + [[f"r{i}", str(i * 10), "ok"] for i in range(10)]
+    table = Table(rows)
+    table.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.5, colors.black)]))
+    buf = io.BytesIO()
+    SimpleDocTemplate(buf, pagesize=A4).build([Paragraph("Data", getSampleStyleSheet()["Heading1"]), table])
+
+    manifest = ingest_file("kb1", "grid.pdf", buf.getvalue())
+    assert manifest.status == "parsed", manifest.error
+    parsed = load_parsed("kb1", manifest.document_id)
+    found = " ".join(t.markdown for t in parsed.tables) + " ".join(i.text or "" for i in parsed.images)
+    assert "r7" in found and "70" in found
 
 
 def _has_libreoffice() -> bool:
@@ -73,6 +109,10 @@ def test_docx_goes_through_pdf(tmp_path, local_storage):
     assert parsed.page_count == 3
     assert len(parsed.tables) == 1
     assert manifest.normalized_s3_key is not None
+    # Word heading "2. Allowances" (comes back as a one-item numbered list)
+    assert parsed.tables[0].section_path == ["Policy Handbook", "2. Allowances"]
+    md = (local_storage / parsed.markdown_s3_key).read_text()
+    assert md.count("<!-- page ") == 3
 
 
 @pytest.mark.skipif(not _has_libreoffice(), reason="LibreOffice not installed")

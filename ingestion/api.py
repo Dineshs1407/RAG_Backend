@@ -3,14 +3,17 @@
     POST /knowledge-bases/{kb_id}/documents         upload -> 202 + manifest (status=processing)
     GET  /knowledge-bases/{kb_id}/documents/{id}     manifest (poll until parsed / failed)
     GET  /knowledge-bases/{kb_id}/documents/{id}/parsed   parsed.json (what Dev B reads)
+    GET  /knowledge-bases/{kb_id}/documents/{id}/markdown document.md (one file, page by page)
+    GET  /knowledge-bases/{kb_id}/documents/{id}/images/{name}   an image the Markdown links to
 
 Run:  uvicorn ingestion.api:app --reload --port 8001
 """
 
 import logging
+import re
 from uuid import UUID
 
-from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Request, UploadFile, status
+from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Request, Response, UploadFile, status
 
 from ingestion.config import get_settings
 from ingestion.contract import Manifest, ParsedDocument
@@ -86,6 +89,27 @@ def get_parsed(knowledge_base_id: UUID, document_id: UUID) -> ParsedDocument:
     if manifest.status != "parsed":
         raise HTTPException(status_code=409, detail=f"Document is {manifest.status}")
     return load_parsed(str(knowledge_base_id), str(document_id))
+
+
+@app.get("/knowledge-bases/{knowledge_base_id}/documents/{document_id}/markdown")
+def get_markdown(knowledge_base_id: UUID, document_id: UUID) -> Response:
+    manifest = get_manifest(knowledge_base_id, document_id)
+    if manifest.status != "parsed" or not manifest.markdown_s3_key:
+        raise HTTPException(status_code=409, detail=f"Document is {manifest.status}")
+    return Response(get_storage().get(manifest.markdown_s3_key), media_type="text/markdown; charset=utf-8")
+
+
+# Only names the pipeline writes: no paths, no other files of the document.
+IMAGE_NAME = re.compile(r"^image_\d+_p\d+\.png$")
+
+
+@app.get("/knowledge-bases/{knowledge_base_id}/documents/{document_id}/images/{name}")
+def get_image(knowledge_base_id: UUID, document_id: UUID, name: str) -> Response:
+    keys = DocumentKeys(str(knowledge_base_id), str(document_id))
+    key = f"{keys.prefix}/images/{name}"
+    if not IMAGE_NAME.match(name) or not get_storage().exists(key):
+        raise HTTPException(status_code=404, detail="Image not found")
+    return Response(get_storage().get(key), media_type="image/png")
 
 
 @app.get("/health")

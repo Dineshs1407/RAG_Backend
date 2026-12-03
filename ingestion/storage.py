@@ -5,6 +5,7 @@ Key layout for one document:
     {kb_id}/{doc_id}/original/<filename>
     {kb_id}/{doc_id}/normalized.pdf
     {kb_id}/{doc_id}/parsed.json
+    {kb_id}/{doc_id}/document.md          (links images/... relative to itself)
     {kb_id}/{doc_id}/manifest.json
     {kb_id}/{doc_id}/text/page_001.txt
     {kb_id}/{doc_id}/tables/table_01_p2.md (+ .csv)
@@ -109,6 +110,14 @@ class DocumentKeys:
     @property
     def parsed(self) -> str:
         return f"{self.prefix}/parsed.json"
+
+    @property
+    def markdown(self) -> str:
+        return f"{self.prefix}/document.md"
+
+    def relative(self, key: str) -> str:
+        """Key as seen from document.md, e.g. "images/image_01_p4.png"."""
+        return key.removeprefix(self.prefix + "/")
 
     @property
     def manifest(self) -> str:

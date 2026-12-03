@@ -4,7 +4,18 @@ The pipeline turns this into files + parsed.json. Keeping parsers free of any
 storage code means each parser can be tested on its own.
 """
 
+import re
 from dataclasses import dataclass, field
+
+# "1. Intro" / "2.3 Scope" / "4.1.2 Detail": the numbers give the heading level.
+NUMBERED_HEADING = re.compile(r"^(\d+(?:\.\d+)*)\.?\s+(\S.*)$")
+
+
+def numbering_level(text: str) -> int | None:
+    """Level from a heading's own numbering: "1. Intro" -> 1, "2.3 Scope" -> 2.
+    None when the heading is not numbered."""
+    m = NUMBERED_HEADING.match(text.strip())
+    return len(m.group(1).split(".")) if m else None
 
 
 @dataclass
@@ -37,6 +48,7 @@ class RawImage:
     caption: str | None
     section_path: list[str]
     description: str | None = None
+    text: str | None = None      # text found inside the image (e.g. a table drawn as a picture)
 
 
 @dataclass

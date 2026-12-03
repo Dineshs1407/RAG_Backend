@@ -2,7 +2,9 @@
 
 Takes an uploaded **PDF / DOC / DOCX / TXT (≤ 10 MB)**, keeps its **real page
 numbers**, and splits it into three separate streams: **text, tables, images**.
-The output is `parsed.json`, the contract that Dev B's hierarchical chunker reads.
+The output is `parsed.json`, the contract that Dev B's hierarchical chunker reads,
+and `document.md`: the whole document as **one Markdown file**, page by page,
+with tables inline and images linked. **5 pages in = 5 pages out**, in both.
 
 ```
 Upload ─► 1 Validate ─► 2 Normalize ─► 3 Docling ─► 4 Page check ─► 5 Split ─► 6 Save
@@ -11,7 +13,8 @@ Upload ─► 1 Validate ─► 2 Normalize ─► 3 Docling ─► 4 Page check
           not encrypted  LibreOffice    images,      else FAIL       images     text/page_NNN.txt
                          → PDF          OCR                                     tables/*.md,*.csv
                          TXT: \f or                                             images/*.png,*.txt
-                         N lines/page                                           parsed.json
+                         N lines/page                                           document.md
+                                                                                parsed.json
                                                                                 manifest.json
 ```
 
@@ -37,6 +40,8 @@ curl -F "file=@samples/sample_5pages.pdf" \
      http://127.0.0.1:8001/knowledge-bases/<kb-uuid>/documents        # 202, status=processing
 curl http://127.0.0.1:8001/knowledge-bases/<kb-uuid>/documents/<id>   # poll until parsed
 curl http://127.0.0.1:8001/knowledge-bases/<kb-uuid>/documents/<id>/parsed
+curl http://127.0.0.1:8001/knowledge-bases/<kb-uuid>/documents/<id>/markdown   # one .md file
+# its image links (images/image_01_p4.png) resolve to .../documents/<id>/images/<name>
 
 # tests (the Docling test takes ~30 s; the first run also downloads models)
 .venv/bin/pytest -q
@@ -53,10 +58,38 @@ curl http://127.0.0.1:8001/knowledge-bases/<kb-uuid>/documents/<id>/parsed
 | `ingestion/txt_parser.py` | TXT → text blocks with simple heading detection (no Docling) |
 | `ingestion/extraction.py` | In-memory result + `SectionTracker` (heading stack → `section_path`) |
 | `ingestion/pipeline.py` | Steps 4+6: page check, save every artifact, `parsed.json`, `manifest.json` |
+| `ingestion/markdown.py` | `document.md`: one Markdown file per document, one section per page |
 | `ingestion/storage.py` | Local folder or S3, same keys either way |
 | `ingestion/image_describer.py` | Optional Bedrock vision description of images |
 | `ingestion/api.py` / `cli.py` | Upload API (streams + stops at 10 MB) / command line |
 | `samples/sample_5pages.parsed.json` | **Real output for Dev B to develop against** |
+| `samples/sample_5pages.md` | The same document as one Markdown file (image in `samples/images/`) |
+
+## The Markdown file
+
+```
+<!-- page 1 of 5 -->
+
+# Annual Report 2026
+## 1. Introduction
+...
+*Page 1 of 5*
+
+---
+
+<!-- page 2 of 5 -->
+...
+**Table 1: Revenue by quarter**
+| Quarter | Revenue | Cost |
+...
+<!-- page 4 of 5 -->
+![Figure 1: Revenue per quarter](images/image_01_p4.png)
+```
+
+Every page gets a section, also an empty one (`*(no text on this page)*`). The
+pipeline counts the `<!-- page N of M -->` markers and fails the document if
+there are not exactly `page_count` of them. Headings: title = `#`, level 1 = `##`,
+level 2 = `###`.
 
 ## Key decisions
 
@@ -75,6 +108,18 @@ curl http://127.0.0.1:8001/knowledge-bases/<kb-uuid>/documents/<id>/parsed
   table or a "Figure N…" line right after an image.
 - **Upload returns 202 immediately**; Docling runs in the background (seconds per page).
 - Docling is used only to *read* the document. Chunking is done manually by Dev B.
+- **Heading levels come from the numbering.** Docling reports every PDF heading as
+  level 1, so "1.1 Scope" would replace "1. Introduction" instead of nesting under
+  it. The heading's own number decides: "1." = 1, "1.1" = 2, "1.1.1" = 3.
+- **Title by position.** The highest text on page 1, if it is an unnumbered
+  heading, is the title and goes first (Docling's reading order can put a centred
+  title after the first sections).
+- **A one-item numbered list that looks like a heading is a heading.** Word
+  headings like "2. Allowances" come back from Docling as a list item "2." + "Allowances".
+- **Text inside pictures is kept.** Docling sometimes labels a plain grid table as
+  a picture; its cell text is saved as the image's `text` (rows as `a | b | c`),
+  in the image .txt file and under the image in the Markdown.
+- **10 MB is a hard cap.** `MAX_UPLOAD_MB` can lower it, not raise it.
 
 ## Integrating into RAG_Backend later
 
@@ -86,6 +131,10 @@ training job then reads `parsed.json` instead of calling pypdf.
 
 - TXT pages are logical (form feed, else 50 lines), not printed pages.
 - DOCX page breaks may differ slightly from MS Word (LibreOffice renders them).
-- A table spanning two pages is stored under its first page (a warning is added).
+- A table spanning two pages usually comes out of Docling as two tables, one per page.
+- A table Docling sees as a picture stays an image (with its text), not a table.
+- DOCX: the page count Word saved in the file can be stale or missing (python-docx
+  always writes 1); the pages of the converted PDF are the ones used, and a
+  difference is a warning, not a failure.
 - In the API, parsing runs as a FastAPI background task: fine for a PoC. For
   production, move `parse_document()` to a queue worker (Celery, SQS, etc.).

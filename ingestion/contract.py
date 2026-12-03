@@ -11,13 +11,18 @@ Rules the contract guarantees:
   appeared, a `table_ref` / `image_ref` block marks the spot.
 - Tables and images are NOT inside the text; they are in their own lists and
   their own files, so Dev B can emit them as chunks after the text chunks.
+- `document.md` (markdown_s3_key) is the whole document as ONE Markdown file:
+  exactly page_count page sections, each opened by `<!-- page N of M -->`,
+  tables inline, images linked as `images/image_NN_pP.png`.
+
+1.1 (additive, 1.0 readers keep working): ImageInfo.text, markdown_s3_key.
 """
 
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
-CONTRACT_VERSION = "1.0"
+CONTRACT_VERSION = "1.1"
 
 SourceType = Literal["pdf", "doc", "docx", "txt"]
 BlockType = Literal[
@@ -70,6 +75,7 @@ class ImageInfo(BaseModel):
     page: int
     caption: str | None = None
     description: str | None = None      # from a vision model, if enabled
+    text: str | None = None             # text found inside the image, rows as "a | b | c"
     section_path: list[str] = Field(default_factory=list)
     s3_key: str | None = None           # images/image_01_p4.png
     text_s3_key: str                    # images/image_01_p4.txt (caption + description)
@@ -87,6 +93,7 @@ class ParsedDocument(BaseModel):
     text_blocks: list[TextBlock]
     tables: list[TableInfo]
     images: list[ImageInfo]
+    markdown_s3_key: str | None = None  # document.md: the whole document, page by page
     warnings: list[str] = Field(default_factory=list)
 
 
@@ -108,6 +115,7 @@ class Manifest(BaseModel):
     original_s3_key: str
     normalized_s3_key: str | None = None
     parsed_s3_key: str | None = None
+    markdown_s3_key: str | None = None
     warnings: list[str] = Field(default_factory=list)
     started_at: str
     finished_at: str | None = None

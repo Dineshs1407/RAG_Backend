@@ -20,6 +20,9 @@ def main() -> int:
     parser.add_argument("--kb", default=str(uuid.UUID(int=0)), help="knowledge base id")
     args = parser.parse_args()
 
+    if not args.file.is_file():
+        print(f"REJECTED: file not found: {args.file}")
+        return 2
     try:
         manifest = accept_upload(args.kb, args.file.name, args.file.read_bytes())
     except ValidationError as exc:
@@ -38,6 +41,7 @@ def main() -> int:
     print(f"text blocks : {len(parsed.text_blocks)}")
     print(f"tables      : {[(t.table_no, f'p{t.page}') for t in parsed.tables]}")
     print(f"images      : {[(i.image_no, f'p{i.page}') for i in parsed.images]}")
+    print(f"markdown    : {parsed.markdown_s3_key}")
     for warning in parsed.warnings:
         print(f"WARNING     : {warning}")
     print(f"files under : {args.kb}/{manifest.document_id}/")

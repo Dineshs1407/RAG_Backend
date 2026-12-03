@@ -9,9 +9,8 @@ paragraphs. A short line is treated as a heading when it looks like one:
 
 import re
 
-from ingestion.extraction import Extraction, RawBlock, SectionTracker
+from ingestion.extraction import Extraction, RawBlock, SectionTracker, numbering_level
 
-NUMBERED_HEADING = re.compile(r"^(\d+(?:\.\d+)*)\.?\s+(\S.*)$")
 MARKDOWN_HEADING = re.compile(r"^(#{1,6})\s+(\S.*)$")
 MAX_HEADING_CHARS = 80
 
@@ -22,8 +21,8 @@ def heading_level(line: str) -> int | None:
         return None
     if m := MARKDOWN_HEADING.match(line):
         return len(m.group(1))
-    if m := NUMBERED_HEADING.match(line):
-        return len(m.group(1).split("."))
+    if (level := numbering_level(line)) is not None:
+        return level
     letters = [c for c in line if c.isalpha()]
     if len(letters) >= 3 and all(c.isupper() for c in letters) and len(line.split()) <= 8:
         return 1

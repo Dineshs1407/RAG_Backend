@@ -25,6 +25,18 @@ def test_upload_txt_then_read_manifest_and_parsed():
     parsed = client.get(f"/knowledge-bases/{KB}/documents/{doc_id}/parsed").json()
     assert [p["page_no"] for p in parsed["pages"]] == [1, 2]
 
+    md = client.get(f"/knowledge-bases/{KB}/documents/{doc_id}/markdown")
+    assert md.status_code == 200
+    assert md.headers["content-type"].startswith("text/markdown")
+    assert md.text.count("<!-- page ") == 2
+
+
+def test_image_route_only_serves_image_files():
+    doc = f"/knowledge-bases/{KB}/documents/{uuid.uuid4()}"
+    assert client.get(f"{doc}/images/image_01_p1.png").status_code == 404   # does not exist
+    assert client.get(f"{doc}/images/..%2Fparsed.json").status_code == 404  # not an image name
+    assert client.get(f"{doc}/images/manifest.json").status_code == 404
+
 
 def test_too_large_is_413():
     big = b"a" * (10 * 1024 * 1024 + 1)

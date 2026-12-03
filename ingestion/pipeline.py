@@ -4,7 +4,7 @@
         validate -> save original -> manifest.status = "processing"
     parse_document() (slow, in the background)
         normalize -> Docling / TXT parser -> page check
-        -> save text pages, tables, images -> parsed.json
+        -> save text pages, tables, images -> document.md -> parsed.json
         -> manifest.status = "parsed" (or "failed" + error)
 """
 
@@ -24,6 +24,7 @@ from ingestion.contract import (
 )
 from ingestion.extraction import Extraction
 from ingestion.image_describer import describe_image
+from ingestion.markdown import PAGE_MARKER, build_markdown
 from ingestion.storage import DocumentKeys, Storage, get_storage
 from ingestion.validation import ValidationError, decode_text, validate_upload
 
@@ -112,6 +113,7 @@ def parse_document(knowledge_base_id: str, document_id: str, storage: Storage | 
         manifest.table_count = len(parsed.tables)
         manifest.image_count = len(parsed.images)
         manifest.parsed_s3_key = keys.parsed
+        manifest.markdown_s3_key = parsed.markdown_s3_key
         manifest.normalized_s3_key = keys.normalized if parsed.source_type != "txt" else None
         manifest.warnings = parsed.warnings
     except Exception as exc:  # noqa: BLE001
@@ -181,6 +183,7 @@ def _parse(manifest: Manifest, original: bytes, keys: DocumentKeys, storage: Sto
     pages_info = _save_page_texts(extraction, keys, storage)
     tables = _save_tables(extraction, keys, storage, pages_info)
     images = _save_images(extraction, keys, storage, pages_info)
+    markdown_key = _save_markdown(extraction, images, keys, storage)
 
     text_blocks = [
         TextBlock(order=i, page=b.page, type=b.type, level=b.level, text=b.text,
@@ -199,6 +202,7 @@ def _parse(manifest: Manifest, original: bytes, keys: DocumentKeys, storage: Sto
         text_blocks=text_blocks,
         tables=tables,
         images=images,
+        markdown_s3_key=markdown_key,
         warnings=extraction.warnings,
     )
     _save_json(storage, keys.parsed, parsed)
@@ -257,14 +261,33 @@ def _save_images(extraction: Extraction, keys: DocumentKeys, storage: Storage,
             lines.append(f"Caption: {img.caption}")
         if img.description:
             lines.append(f"Description: {img.description}")
+        if img.text:
+            lines.append(f"Text in image:\n{img.text}")
         txt_key = storage.put(keys.image(img.image_no, img.page, "txt"),
                               "\n".join(lines).encode("utf-8"), "text/plain; charset=utf-8")
 
         pages[img.page - 1].image_nos.append(img.image_no)
         out.append(ImageInfo(image_no=img.image_no, page=img.page, caption=img.caption,
-                             description=img.description, section_path=img.section_path,
+                             description=img.description, text=img.text, section_path=img.section_path,
                              s3_key=png_key, text_s3_key=txt_key))
     return out
+
+
+def _save_markdown(extraction: Extraction, images: list[ImageInfo], keys: DocumentKeys,
+                   storage: Storage) -> str:
+    """The whole document as one Markdown file, one section per page."""
+    links = {i.image_no: keys.relative(i.s3_key) for i in images if i.s3_key}
+    markdown = build_markdown(extraction, links)
+    # Same rule as the text pages: N pages in -> N page sections out.
+    sections = sum(
+        PAGE_MARKER.format(page=p, total=extraction.page_count) in markdown
+        for p in range(1, extraction.page_count + 1)
+    )
+    if sections != extraction.page_count:
+        raise PageCountError(
+            f"Markdown has {sections} page sections, expected {extraction.page_count}"
+        )
+    return storage.put(keys.markdown, markdown.encode("utf-8"), "text/markdown; charset=utf-8")
 
 
 def ingest_file(knowledge_base_id: str, filename: str, content: bytes) -> Manifest:

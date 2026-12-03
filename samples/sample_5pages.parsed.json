@@ -1,7 +1,7 @@
 {
-  "contract_version": "1.0",
+  "contract_version": "1.1",
   "knowledge_base_id": "00000000-0000-0000-0000-000000000000",
-  "document_id": "d1d4ea6d-e26f-42cf-bcbe-3ea97516df75",
+  "document_id": "b4425572-9853-4ba4-87b7-f139eb15c0bb",
   "filename": "sample_5pages.pdf",
   "source_type": "pdf",
   "page_count": 5,
@@ -11,10 +11,10 @@
       "page_no": 1,
       "width": 595.2756,
       "height": 841.8898,
-      "char_count": 1302,
+      "char_count": 1301,
       "table_nos": [],
       "image_nos": [],
-      "text_s3_key": "00000000-0000-0000-0000-000000000000/d1d4ea6d-e26f-42cf-bcbe-3ea97516df75/text/page_001.txt"
+      "text_s3_key": "00000000-0000-0000-0000-000000000000/b4425572-9853-4ba4-87b7-f139eb15c0bb/text/page_001.txt"
     },
     {
       "page_no": 2,
@@ -25,7 +25,7 @@
         1
       ],
       "image_nos": [],
-      "text_s3_key": "00000000-0000-0000-0000-000000000000/d1d4ea6d-e26f-42cf-bcbe-3ea97516df75/text/page_002.txt"
+      "text_s3_key": "00000000-0000-0000-0000-000000000000/b4425572-9853-4ba4-87b7-f139eb15c0bb/text/page_002.txt"
     },
     {
       "page_no": 3,
@@ -36,7 +36,7 @@
         2
       ],
       "image_nos": [],
-      "text_s3_key": "00000000-0000-0000-0000-000000000000/d1d4ea6d-e26f-42cf-bcbe-3ea97516df75/text/page_003.txt"
+      "text_s3_key": "00000000-0000-0000-0000-000000000000/b4425572-9853-4ba4-87b7-f139eb15c0bb/text/page_003.txt"
     },
     {
       "page_no": 4,
@@ -47,7 +47,7 @@
       "image_nos": [
         1
       ],
-      "text_s3_key": "00000000-0000-0000-0000-000000000000/d1d4ea6d-e26f-42cf-bcbe-3ea97516df75/text/page_004.txt"
+      "text_s3_key": "00000000-0000-0000-0000-000000000000/b4425572-9853-4ba4-87b7-f139eb15c0bb/text/page_004.txt"
     },
     {
       "page_no": 5,
@@ -56,28 +56,29 @@
       "char_count": 1265,
       "table_nos": [],
       "image_nos": [],
-      "text_s3_key": "00000000-0000-0000-0000-000000000000/d1d4ea6d-e26f-42cf-bcbe-3ea97516df75/text/page_005.txt"
+      "text_s3_key": "00000000-0000-0000-0000-000000000000/b4425572-9853-4ba4-87b7-f139eb15c0bb/text/page_005.txt"
     }
   ],
   "text_blocks": [
     {
       "order": 1,
       "page": 1,
-      "type": "heading",
-      "level": 1,
-      "text": "1. Introduction",
+      "type": "title",
+      "level": 0,
+      "text": "Annual Report 2026",
       "section_path": [
-        "1. Introduction"
+        "Annual Report 2026"
       ],
       "ref_no": null
     },
     {
       "order": 2,
       "page": 1,
-      "type": "paragraph",
-      "level": null,
-      "text": "This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text.",
+      "type": "heading",
+      "level": 1,
+      "text": "1. Introduction",
       "section_path": [
+        "Annual Report 2026",
         "1. Introduction"
       ],
       "ref_no": null
@@ -85,21 +86,24 @@
     {
       "order": 3,
       "page": 1,
-      "type": "heading",
-      "level": 1,
-      "text": "1.1 Scope",
+      "type": "paragraph",
+      "level": null,
+      "text": "This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text.",
       "section_path": [
-        "1.1 Scope"
+        "Annual Report 2026",
+        "1. Introduction"
       ],
       "ref_no": null
     },
     {
       "order": 4,
       "page": 1,
-      "type": "paragraph",
-      "level": null,
-      "text": "This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text.",
+      "type": "heading",
+      "level": 2,
+      "text": "1.1 Scope",
       "section_path": [
+        "Annual Report 2026",
+        "1. Introduction",
         "1.1 Scope"
       ],
       "ref_no": null
@@ -107,11 +111,13 @@
     {
       "order": 5,
       "page": 1,
-      "type": "heading",
-      "level": 1,
-      "text": "Annual Report 2026",
+      "type": "paragraph",
+      "level": null,
+      "text": "This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text.",
       "section_path": [
-        "Annual Report 2026"
+        "Annual Report 2026",
+        "1. Introduction",
+        "1.1 Scope"
       ],
       "ref_no": null
     },
@@ -122,6 +128,7 @@
       "level": 1,
       "text": "2. Finance",
       "section_path": [
+        "Annual Report 2026",
         "2. Finance"
       ],
       "ref_no": null
@@ -133,6 +140,7 @@
       "level": null,
       "text": "This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text.",
       "section_path": [
+        "Annual Report 2026",
         "2. Finance"
       ],
       "ref_no": null
@@ -144,6 +152,7 @@
       "level": null,
       "text": "[Table 1 on page 2: Table 1: Revenue by quarter]",
       "section_path": [
+        "Annual Report 2026",
         "2. Finance"
       ],
       "ref_no": 1
@@ -155,6 +164,7 @@
       "level": 1,
       "text": "3. Staffing",
       "section_path": [
+        "Annual Report 2026",
         "3. Staffing"
       ],
       "ref_no": null
@@ -166,6 +176,7 @@
       "level": null,
       "text": "This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text.",
       "section_path": [
+        "Annual Report 2026",
         "3. Staffing"
       ],
       "ref_no": null
@@ -177,6 +188,7 @@
       "level": null,
       "text": "[Table 2 on page 3: Table 2: Headcount by team]",
       "section_path": [
+        "Annual Report 2026",
         "3. Staffing"
       ],
       "ref_no": 2
@@ -188,6 +200,7 @@
       "level": 1,
       "text": "4. Charts",
       "section_path": [
+        "Annual Report 2026",
         "4. Charts"
       ],
       "ref_no": null
@@ -199,6 +212,7 @@
       "level": null,
       "text": "This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text.",
       "section_path": [
+        "Annual Report 2026",
         "4. Charts"
       ],
       "ref_no": null
@@ -210,6 +224,7 @@
       "level": null,
       "text": "[Image 1 on page 4: Figure 1: Revenue per quarter]",
       "section_path": [
+        "Annual Report 2026",
         "4. Charts"
       ],
       "ref_no": 1
@@ -221,6 +236,7 @@
       "level": 1,
       "text": "5. Conclusion",
       "section_path": [
+        "Annual Report 2026",
         "5. Conclusion"
       ],
       "ref_no": null
@@ -232,6 +248,7 @@
       "level": null,
       "text": "This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text.",
       "section_path": [
+        "Annual Report 2026",
         "5. Conclusion"
       ],
       "ref_no": null
@@ -243,6 +260,7 @@
       "level": null,
       "text": "This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text. This paragraph explains the business context in plain language. It is long enough to look like a real paragraph so the layout model treats it as body text.",
       "section_path": [
+        "Annual Report 2026",
         "5. Conclusion"
       ],
       "ref_no": null
@@ -257,10 +275,11 @@
       "num_rows": 5,
       "num_cols": 3,
       "section_path": [
+        "Annual Report 2026",
         "2. Finance"
       ],
-      "s3_key": "00000000-0000-0000-0000-000000000000/d1d4ea6d-e26f-42cf-bcbe-3ea97516df75/tables/table_01_p2.md",
-      "csv_s3_key": "00000000-0000-0000-0000-000000000000/d1d4ea6d-e26f-42cf-bcbe-3ea97516df75/tables/table_01_p2.csv"
+      "s3_key": "00000000-0000-0000-0000-000000000000/b4425572-9853-4ba4-87b7-f139eb15c0bb/tables/table_01_p2.md",
+      "csv_s3_key": "00000000-0000-0000-0000-000000000000/b4425572-9853-4ba4-87b7-f139eb15c0bb/tables/table_01_p2.csv"
     },
     {
       "table_no": 2,
@@ -270,10 +289,11 @@
       "num_rows": 4,
       "num_cols": 3,
       "section_path": [
+        "Annual Report 2026",
         "3. Staffing"
       ],
-      "s3_key": "00000000-0000-0000-0000-000000000000/d1d4ea6d-e26f-42cf-bcbe-3ea97516df75/tables/table_02_p3.md",
-      "csv_s3_key": "00000000-0000-0000-0000-000000000000/d1d4ea6d-e26f-42cf-bcbe-3ea97516df75/tables/table_02_p3.csv"
+      "s3_key": "00000000-0000-0000-0000-000000000000/b4425572-9853-4ba4-87b7-f139eb15c0bb/tables/table_02_p3.md",
+      "csv_s3_key": "00000000-0000-0000-0000-000000000000/b4425572-9853-4ba4-87b7-f139eb15c0bb/tables/table_02_p3.csv"
     }
   ],
   "images": [
@@ -282,12 +302,15 @@
       "page": 4,
       "caption": "Figure 1: Revenue per quarter",
       "description": null,
+      "text": "Q1 | Q2 | Q3 | Q4",
       "section_path": [
+        "Annual Report 2026",
         "4. Charts"
       ],
-      "s3_key": "00000000-0000-0000-0000-000000000000/d1d4ea6d-e26f-42cf-bcbe-3ea97516df75/images/image_01_p4.png",
-      "text_s3_key": "00000000-0000-0000-0000-000000000000/d1d4ea6d-e26f-42cf-bcbe-3ea97516df75/images/image_01_p4.txt"
+      "s3_key": "00000000-0000-0000-0000-000000000000/b4425572-9853-4ba4-87b7-f139eb15c0bb/images/image_01_p4.png",
+      "text_s3_key": "00000000-0000-0000-0000-000000000000/b4425572-9853-4ba4-87b7-f139eb15c0bb/images/image_01_p4.txt"
     }
   ],
+  "markdown_s3_key": "00000000-0000-0000-0000-000000000000/b4425572-9853-4ba4-87b7-f139eb15c0bb/document.md",
   "warnings": []
 }

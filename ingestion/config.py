@@ -23,9 +23,10 @@ class Settings(BaseSettings):
     aws_region: str = Field(default="us-east-1", alias="AWS_REGION")
     s3_bucket: str = Field(default="archive-kb", alias="S3_BUCKET")
 
-    max_upload_mb: int = Field(default=10, alias="MAX_UPLOAD_MB")
-    max_pages: int = Field(default=0, alias="MAX_PAGES")
-    txt_lines_per_page: int = Field(default=50, alias="TXT_LINES_PER_PAGE")
+    # Uploads are capped at 10 MB: MAX_UPLOAD_MB may lower it, never raise it.
+    max_upload_mb: int = Field(default=10, ge=1, le=10, alias="MAX_UPLOAD_MB")
+    max_pages: int = Field(default=0, ge=0, alias="MAX_PAGES")
+    txt_lines_per_page: int = Field(default=50, ge=1, alias="TXT_LINES_PER_PAGE")
 
     soffice_path: str | None = Field(default=None, alias="SOFFICE_PATH")
     soffice_timeout_seconds: int = Field(default=180, alias="SOFFICE_TIMEOUT_SECONDS")

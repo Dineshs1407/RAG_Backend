@@ -20,6 +20,7 @@ ALLOWED_EXTENSIONS = {".pdf": "pdf", ".doc": "doc", ".docx": "docx", ".txt": "tx
 PDF_MAGIC = b"%PDF-"
 ZIP_MAGIC = b"PK\x03\x04"                      # .docx is a zip file
 OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"  # old binary .doc
+UTF16_BOMS = (b"\xff\xfe", b"\xfe\xff")
 
 
 class ValidationError(ValueError):
@@ -77,15 +78,19 @@ def check_content(source_type: str, content: bytes) -> None:
             raise ValidationError("File has .doc extension but is not a Word 97-2003 file")
 
     elif source_type == "txt":
-        if b"\x00" in content[:8192]:
+        # UTF-16 text is full of zero bytes, so only check files without a UTF-16 BOM.
+        if not content.startswith(UTF16_BOMS) and b"\x00" in content[:8192]:
             raise ValidationError("File has .txt extension but contains binary data")
         decode_text(content)  # raises if it is not readable text
 
 
 def decode_text(content: bytes) -> str:
     """Decode TXT: UTF-8 (with or without BOM), then UTF-16 if it has a BOM."""
-    if content.startswith((b"\xff\xfe", b"\xfe\xff")):
-        return content.decode("utf-16")
+    if content.startswith(UTF16_BOMS):
+        try:
+            return content.decode("utf-16")
+        except UnicodeDecodeError as exc:
+            raise ValidationError("TXT file has a UTF-16 marker but is not UTF-16 text") from exc
     try:
         return content.decode("utf-8-sig")
     except UnicodeDecodeError:
