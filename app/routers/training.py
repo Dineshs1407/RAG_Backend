@@ -86,9 +86,7 @@ async def get_latest_training_run(
     )
     run = result.scalar_one_or_none()
     if not run:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="No training run found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No training run found")
     return run
 
 

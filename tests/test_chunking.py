@@ -11,9 +11,7 @@ def test_fixed_chunk_text_empty_returns_no_chunks() -> None:
 
 
 def test_fixed_chunk_text_short_text_is_one_chunk() -> None:
-    assert chunking.fixed_chunk_text("short text", chunk_size=50, chunk_overlap=5) == [
-        "short text"
-    ]
+    assert chunking.fixed_chunk_text("short text", chunk_size=50, chunk_overlap=5) == ["short text"]
 
 
 def test_fixed_chunk_text_splits_by_tokens_with_overlap() -> None:

@@ -20,9 +20,7 @@ async def lifespan(_: FastAPI):
     settings = get_settings()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-        await conn.execute(
-            text("ALTER TYPE chunking_method ADD VALUE IF NOT EXISTS 'recursive'")
-        )
+        await conn.execute(text("ALTER TYPE chunking_method ADD VALUE IF NOT EXISTS 'recursive'"))
 
     try:
         s3.ensure_bucket()

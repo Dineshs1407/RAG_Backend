@@ -70,9 +70,7 @@ def split_recursive(
     return result
 
 
-def merge_pieces(
-    pieces: list[tuple[str, int]], chunk_size: int, chunk_overlap: int
-) -> list[str]:
+def merge_pieces(pieces: list[tuple[str, int]], chunk_size: int, chunk_overlap: int) -> list[str]:
     """Join pieces into chunks of at most chunk_size tokens.
 
     Each new chunk starts with the previous chunk's trailing pieces, up to chunk_overlap.
