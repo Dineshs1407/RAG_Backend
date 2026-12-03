@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi.middleware.cors import CORSMiddleware
@@ -24,26 +24,46 @@ def test_create_app_registers_cors_and_routers() -> None:
     assert "/chats/{thread_id}/messages/stream" in paths
 
 
-async def test_lifespan_creates_tables_and_bucket(
-    db_session, monkeypatch: pytest.MonkeyPatch
-) -> None:
+@pytest.fixture
+def startup_mocks(db_session, monkeypatch: pytest.MonkeyPatch) -> dict[str, MagicMock]:
     monkeypatch.setattr(main_module, "engine", db_session.bind)
-    ensure_bucket = MagicMock()
-    monkeypatch.setattr(main_module.s3, "ensure_bucket", ensure_bucket)
+    mocks = {
+        "run_migrations": MagicMock(),
+        "fail_interrupted_runs": AsyncMock(return_value=0),
+        "ensure_bucket": MagicMock(),
+    }
+    monkeypatch.setattr(main_module, "run_migrations", mocks["run_migrations"])
+    monkeypatch.setattr(main_module, "fail_interrupted_runs", mocks["fail_interrupted_runs"])
+    monkeypatch.setattr(main_module.s3, "ensure_bucket", mocks["ensure_bucket"])
+    return mocks
+
+
+async def test_lifespan_migrates_closes_stale_runs_and_ensures_bucket(
+    startup_mocks: dict[str, MagicMock],
+) -> None:
+    async with lifespan(app):
+        pass
+
+    startup_mocks["run_migrations"].assert_called_once()
+    startup_mocks["fail_interrupted_runs"].assert_awaited_once()
+    startup_mocks["ensure_bucket"].assert_called_once()
+
+
+async def test_lifespan_skips_migrations_when_disabled(
+    startup_mocks: dict[str, MagicMock], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AUTO_MIGRATE", "false")
+    main_module.get_settings.cache_clear()
 
     async with lifespan(app):
         pass
 
-    ensure_bucket.assert_called_once()
+    startup_mocks["run_migrations"].assert_not_called()
 
 
-async def test_lifespan_survives_bucket_failure(
-    db_session, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(main_module, "engine", db_session.bind)
-    monkeypatch.setattr(
-        main_module.s3, "ensure_bucket", MagicMock(side_effect=RuntimeError("s3 down"))
-    )
+async def test_lifespan_survives_bucket_failure(startup_mocks: dict[str, MagicMock]) -> None:
+    startup_mocks["ensure_bucket"].side_effect = RuntimeError("s3 down")
+    startup_mocks["fail_interrupted_runs"].return_value = 2
 
     async with lifespan(app):
         pass

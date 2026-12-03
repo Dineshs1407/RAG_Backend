@@ -13,6 +13,10 @@ class TextChunk:
     page: int | None
     chunk_index: int
     source_type: str
+    # Position of the chunk in its page's text, when it can be located there
+    # (tiktoken decoding can, rarely, change a character at a chunk edge).
+    char_start: int | None = None
+    char_end: int | None = None
 
 
 def fixed_chunk_text(text: str, *, chunk_size: int, chunk_overlap: int) -> list[str]:
@@ -69,13 +73,23 @@ def chunk_pages(
                 chunk_size=chunk_size,
                 chunk_overlap=chunk_overlap,
             )
+        cursor = 0
         for text in page_chunks:
+            start = page.text.find(text, cursor)
+            if start == -1:
+                start = page.text.find(text)
+            end = start + len(text) if start != -1 else None
+            if start != -1:
+                # Overlapping chunks begin before the previous one ends.
+                cursor = start + 1
             results.append(
                 TextChunk(
                     text=text,
                     page=page.page,
                     chunk_index=global_index,
                     source_type=page.source_type,
+                    char_start=start if start != -1 else None,
+                    char_end=end,
                 )
             )
             global_index += 1

@@ -1,53 +1,40 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import text
 
-from app.core.config import get_settings
-from app.db.base import Base
+from app.core.config import BACKEND_ROOT, get_settings
 from app.db.session import engine
 from app.routers import chats, documents, knowledge_bases, training
 from app.services import s3
+from app.services.training import fail_interrupted_runs
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
+def run_migrations() -> None:
+    """Apply Alembic migrations (same as `uv run alembic upgrade head`)."""
+    from alembic import command
+    from alembic.config import Config
+
+    config = Config(str(BACKEND_ROOT / "alembic.ini"))
+    config.attributes["configure_logger"] = False
+    command.upgrade(config, "head")
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     settings = get_settings()
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-        await conn.execute(text("ALTER TYPE chunking_method ADD VALUE IF NOT EXISTS 'recursive'"))
+    if settings.auto_migrate:
+        # env.py runs its own event loop, so it needs a separate thread.
+        await asyncio.to_thread(run_migrations)
 
-    # create_all does not add values to an enum that already exists.
-    try:
-        async with engine.connect() as conn:
-            conn = await conn.execution_options(isolation_level="AUTOCOMMIT")
-            await conn.execute(
-                text(
-                    """
-                    DO $$
-                    BEGIN
-                        IF EXISTS (SELECT 1 FROM pg_type WHERE typname = 'chunking_method')
-                           AND NOT EXISTS (
-                                SELECT 1
-                                FROM pg_enum AS enum_value
-                                JOIN pg_type AS enum_type ON enum_value.enumtypid = enum_type.oid
-                                WHERE enum_type.typname = 'chunking_method'
-                                  AND enum_value.enumlabel = 'semantic'
-                           ) THEN
-                            ALTER TYPE chunking_method ADD VALUE 'semantic';
-                        END IF;
-                    END
-                    $$;
-                    """
-                )
-            )
-    except Exception:
-        logger.exception("Could not add semantic to the chunking_method enum")
+    interrupted = await fail_interrupted_runs()
+    if interrupted:
+        logger.warning("Marked %d interrupted training run(s) as failed", interrupted)
 
     try:
         s3.ensure_bucket()
