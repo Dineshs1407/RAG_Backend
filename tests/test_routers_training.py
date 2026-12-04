@@ -136,6 +136,7 @@ async def test_retrain_allows_semantic_chunking(
         "unit": "words",
         "max_words": 350,
         "percentile": 90,
+        "parser": "layout_ocr",
     }
     job_mock.assert_awaited_once()
 

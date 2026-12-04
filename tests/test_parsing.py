@@ -63,3 +63,8 @@ def test_extract_pages_rejects_unsupported_type() -> None:
 
 def test_extract_text_joins_all_pages() -> None:
     assert parsing.extract_text("notes.txt", b"alpha") == "alpha"
+
+
+def test_inference_device_is_gpu_or_cpu() -> None:
+    device = parsing._inference_device()
+    assert device == "cpu" or device == "mps" or device.startswith("cuda")
