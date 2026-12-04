@@ -32,8 +32,10 @@ def session_factory(db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch):
 def qdrant(monkeypatch: pytest.MonkeyPatch) -> dict[str, MagicMock]:
     mocks = {
         "create_collection": MagicMock(),
+        "ensure_collection": MagicMock(),
         "upsert_points": MagicMock(),
         "point_alias_to": MagicMock(return_value=None),
+        "alias_target": MagicMock(return_value="kb_live"),
         "delete_collection": MagicMock(),
     }
     for name, mock in mocks.items():
@@ -246,7 +248,7 @@ async def test_training_continues_past_bad_document(
     }
 
 
-async def test_retraining_replaces_the_previous_index(
+async def test_incremental_training_indexes_only_untrained_docs(
     db_session: AsyncSession,
     session_factory,
     qdrant: dict[str, MagicMock],
@@ -255,7 +257,12 @@ async def test_retraining_replaces_the_previous_index(
     monkeypatch.setattr(s3, "download_object", lambda key: b"Some text")
     kb, first = await _seed(db_session, ["a.txt"])
     await training.run_training_job(first.id)
+    first_chunks = await _chunks(db_session, first)
+    assert first_chunks
 
+    db_session.add(
+        make_document(knowledge_base_id=kb.id, filename="b.txt", content=b"more text here")
+    )
     second_id = uuid4()
     second = TrainingRun(
         id=second_id,
@@ -263,18 +270,30 @@ async def test_retraining_replaces_the_previous_index(
         chunk_size=50,
         chunk_overlap=5,
         embedding_model="model",
-        qdrant_collection=qdrant_store.run_collection_name(kb.id, second_id),
+        qdrant_collection=first.qdrant_collection,
     )
     db_session.add(second)
     await db_session.commit()
-    qdrant["point_alias_to"].return_value = first.qdrant_collection
+    qdrant["create_collection"].reset_mock()
+    qdrant["ensure_collection"].reset_mock()
+    qdrant["point_alias_to"].reset_mock()
+    qdrant["delete_collection"].reset_mock()
+    qdrant["upsert_points"].reset_mock()
 
     await training.run_training_job(second.id)
 
     await db_session.refresh(kb)
+    await db_session.refresh(second)
     assert kb.active_training_run_id == second.id
-    qdrant["delete_collection"].assert_called_once_with(first.qdrant_collection)
-    assert await _chunks(db_session, first) == []
+    assert second.status == TrainingStatus.succeeded
+    assert second.doc_count == 1
+    # Live collection is reused; previous chunks stay searchable.
+    qdrant["create_collection"].assert_not_called()
+    qdrant["ensure_collection"].assert_called_once()
+    qdrant["point_alias_to"].assert_not_called()
+    qdrant["delete_collection"].assert_not_called()
+    qdrant["upsert_points"].assert_called_once()
+    assert await _chunks(db_session, first) == first_chunks
     assert await _chunks(db_session, second)
 
 

@@ -44,17 +44,32 @@ def create_collection(collection_name: str, vector_size: int) -> None:
     )
 
 
+def ensure_collection(collection_name: str, vector_size: int) -> None:
+    """Create the collection only when it is missing (used for incremental trains)."""
+    client = get_qdrant_client()
+    if client.collection_exists(collection_name):
+        return
+    client.create_collection(
+        collection_name=collection_name,
+        vectors_config=qmodels.VectorParams(size=vector_size, distance=qmodels.Distance.COSINE),
+    )
+
+
 def delete_collection(collection_name: str) -> None:
     client = get_qdrant_client()
     if _is_real_collection(collection_name):
         client.delete_collection(collection_name)
 
 
-def _alias_target(alias: str) -> str | None:
+def alias_target(alias: str) -> str | None:
     for item in get_qdrant_client().get_aliases().aliases:
         if item.alias_name == alias:
             return item.collection_name
     return None
+
+
+def _alias_target(alias: str) -> str | None:
+    return alias_target(alias)
 
 
 def _is_real_collection(name: str) -> bool:

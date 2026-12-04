@@ -1,16 +1,19 @@
-"""Training: chunk every document of a knowledge base, embed, and index it.
+"""Training: chunk documents, embed them, and index them.
 
-Each run builds a complete new index next to the live one:
+First train for a knowledge base builds a full index:
 
-1. Chunks are written to Postgres (``chunks`` table, tied to this run) and the
-   searchable ones are embedded into this run's own Qdrant collection.
-2. Only if that all succeeds is the knowledge base switched to the new run:
-   the Qdrant alias moves to the new collection and
+1. Chunks are written to Postgres and searchable ones are embedded into a new
+   Qdrant collection for this run.
+2. On success the KB alias moves to that collection and
    ``knowledge_bases.active_training_run_id`` points at the run.
-3. The previous run's collection and chunk rows are then deleted.
+3. The previous collection and its chunk rows are then deleted.
 
-If anything fails, the new collection and rows are discarded and the previous
-index keeps serving chat untouched.
+Later trains are incremental: only documents that are not yet ``indexed`` are
+parsed, chunked, and upserted into the live collection. Already trained docs
+and their vectors are left alone.
+
+If a first train fails, the new collection and rows are discarded and chat is
+untouched. If an incremental train fails, the live index keeps serving.
 
 Blocking work (S3, parsing, Bedrock, Qdrant) runs in worker threads so the API
 stays responsive while a run is in progress.
@@ -65,6 +68,7 @@ class BuildResult:
     parent_count: int = 0
     document_status: dict[UUID, DocumentStatus] = field(default_factory=dict)
     document_errors: list[str] = field(default_factory=list)
+    incremental: bool = False
 
 
 def hierarchical_settings_for(run: TrainingRun) -> HierarchicalSettings:
@@ -206,23 +210,36 @@ async def run_training_job(training_run_id: UUID) -> None:
 
 async def _build_index(session: AsyncSession, run: TrainingRun) -> BuildResult:
     settings = get_settings()
-    documents = list(
-        (
-            await session.execute(
-                select(Document)
-                .where(Document.knowledge_base_id == run.knowledge_base_id)
-                .order_by(Document.created_at)
-            )
-        ).scalars()
+    knowledge_base = await session.get(KnowledgeBase, run.knowledge_base_id)
+    active_id = knowledge_base.active_training_run_id if knowledge_base else None
+    is_incremental = active_id is not None and active_id != run.id
+
+    query = (
+        select(Document)
+        .where(Document.knowledge_base_id == run.knowledge_base_id)
+        .order_by(Document.created_at)
     )
+    if is_incremental:
+        query = query.where(Document.status != DocumentStatus.indexed)
+
+    documents = list((await session.execute(query)).scalars())
     if not documents:
-        raise ValueError("No documents uploaded for this knowledge base")
+        raise ValueError(
+            "No untrained documents to index"
+            if is_incremental
+            else "No documents uploaded for this knowledge base"
+        )
 
-    await asyncio.to_thread(
-        qdrant_store.create_collection, run.qdrant_collection, settings.embedding_dimensions
-    )
+    if is_incremental:
+        await asyncio.to_thread(
+            qdrant_store.ensure_collection, run.qdrant_collection, settings.embedding_dimensions
+        )
+    else:
+        await asyncio.to_thread(
+            qdrant_store.create_collection, run.qdrant_collection, settings.embedding_dimensions
+        )
 
-    result = BuildResult(doc_count=len(documents))
+    result = BuildResult(doc_count=len(documents), incremental=is_incremental)
     for document in documents:
         try:
             raw = await asyncio.to_thread(s3.download_object, document.s3_key)
@@ -274,9 +291,16 @@ async def _build_index(session: AsyncSession, run: TrainingRun) -> BuildResult:
 
 async def _activate(session: AsyncSession, run: TrainingRun, result: BuildResult) -> None:
     alias = qdrant_store.collection_name_for(run.knowledge_base_id)
-    previous_collection = await asyncio.to_thread(
-        qdrant_store.point_alias_to, alias, run.qdrant_collection
-    )
+    previous_collection: str | None = None
+    if not result.incremental:
+        previous_collection = await asyncio.to_thread(
+            qdrant_store.point_alias_to, alias, run.qdrant_collection
+        )
+    elif await asyncio.to_thread(qdrant_store.alias_target, alias) is None:
+        # Live collection exists but the alias was never pointed (should be rare).
+        previous_collection = await asyncio.to_thread(
+            qdrant_store.point_alias_to, alias, run.qdrant_collection
+        )
 
     knowledge_base = await session.get(KnowledgeBase, run.knowledge_base_id)
     knowledge_base.active_training_run_id = run.id
@@ -300,9 +324,12 @@ async def _activate(session: AsyncSession, run: TrainingRun, result: BuildResult
     except Exception:
         # Postgres still points at the old run, so the alias must too; otherwise
         # the failure cleanup would delete the collection chat is searching.
-        if previous_collection:
+        if previous_collection and not result.incremental:
             await asyncio.to_thread(qdrant_store.point_alias_to, alias, previous_collection)
         raise
+
+    if result.incremental:
+        return
 
     await asyncio.sleep(OLD_INDEX_GRACE_SECONDS)
     try:
@@ -325,10 +352,20 @@ async def _discard_run(session: AsyncSession, training_run_id: UUID, error: str)
     run = await session.get(TrainingRun, training_run_id)
     if run is None:
         return
-    try:
-        await asyncio.to_thread(qdrant_store.delete_collection, run.qdrant_collection)
-    except Exception:
-        logger.exception("Could not delete collection of failed run %s", training_run_id)
+
+    knowledge_base = await session.get(KnowledgeBase, run.knowledge_base_id)
+    shares_live_collection = bool(
+        knowledge_base
+        and knowledge_base.active_training_run_id
+        and knowledge_base.active_training_run_id != run.id
+    )
+    # Incremental failures must not delete the live collection they upserted into.
+    if not shares_live_collection:
+        try:
+            await asyncio.to_thread(qdrant_store.delete_collection, run.qdrant_collection)
+        except Exception:
+            logger.exception("Could not delete collection of failed run %s", training_run_id)
+
     await session.execute(delete(Chunk).where(Chunk.training_run_id == training_run_id))
     run.status = TrainingStatus.failed
     run.error = error
