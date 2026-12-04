@@ -1,5 +1,6 @@
 import io
 import logging
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -19,6 +20,23 @@ from docling.utils.accelerator_utils import decide_device
 logger = logging.getLogger(__name__)
 
 ParserName = Literal["layout_ocr", "granite_vlm"]
+
+
+def _disable_hub_kernels_without_triton() -> None:
+    """Skip Hugging Face hub kernels when Triton is not installed.
+
+    Those kernels are optional CUDA replacements. On Windows the CUDA build of
+    PyTorch does not ship Triton, and loading one aborts document parsing.
+    """
+    if os.environ.get("USE_HUB_KERNELS"):
+        return
+    try:
+        import triton  # noqa: F401
+    except ImportError:
+        os.environ["USE_HUB_KERNELS"] = "0"
+
+
+_disable_hub_kernels_without_triton()
 
 ALLOWED_EXTENSIONS = {".pdf", ".txt", ".md", ".docx"}
 ALLOWED_CONTENT_TYPES = {

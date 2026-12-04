@@ -1,4 +1,5 @@
 import io
+import os
 
 import pytest
 from docx import Document as DocxDocument
@@ -68,3 +69,18 @@ def test_extract_text_joins_all_pages() -> None:
 def test_inference_device_is_gpu_or_cpu() -> None:
     device = parsing._inference_device()
     assert device == "cpu" or device == "mps" or device.startswith("cuda")
+
+
+def test_missing_triton_disables_hub_kernels(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("USE_HUB_KERNELS", raising=False)
+
+    real_import = __import__
+
+    def import_without_triton(name: str, *args: object, **kwargs: object) -> object:
+        if name == "triton":
+            raise ImportError("No module named 'triton'")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.__import__", import_without_triton)
+    parsing._disable_hub_kernels_without_triton()
+    assert os.environ["USE_HUB_KERNELS"] == "0"
