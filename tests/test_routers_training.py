@@ -7,7 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
     Chunk,
+    ChunkingMethod,
     ChunkLevel,
+    DocumentStatus,
     KnowledgeBase,
     TrainingRun,
     TrainingStatus,
@@ -39,15 +41,23 @@ async def test_retrain_unknown_kb_is_404(
     job_mock.assert_not_called()
 
 
+async def _kb_with_untrained(session: AsyncSession) -> KnowledgeBase:
+    kb = KnowledgeBase(name="KB", description="d", s3_prefix="p/")
+    session.add(kb)
+    await session.flush()
+    session.add(make_document(knowledge_base_id=kb.id, filename="a.txt", content=b"hello"))
+    await session.commit()
+    await session.refresh(kb)
+    return kb
+
+
 async def test_retrain_queues_background_job(
     client: AsyncClient,
     mock_s3: MagicMock,
     job_mock: AsyncMock,
     db_session: AsyncSession,
 ) -> None:
-    kb = KnowledgeBase(name="KB", description="d", s3_prefix="p/")
-    db_session.add(kb)
-    await db_session.commit()
+    kb = await _kb_with_untrained(db_session)
 
     response = await client.post(f"/knowledge-bases/{kb.id}/retrain", json=RETRAIN_BODY)
 
@@ -60,7 +70,7 @@ async def test_retrain_queues_background_job(
     job_mock.assert_awaited_once()
 
 
-async def test_retrain_rejects_when_already_succeeded(
+async def test_retrain_rejects_when_all_documents_are_trained(
     client: AsyncClient,
     mock_s3: MagicMock,
     job_mock: AsyncMock,
@@ -69,21 +79,66 @@ async def test_retrain_rejects_when_already_succeeded(
     kb = KnowledgeBase(name="KB", description="d", s3_prefix="p/")
     db_session.add(kb)
     await db_session.flush()
-    db_session.add(
-        TrainingRun(
-            knowledge_base_id=kb.id,
-            status=TrainingStatus.succeeded,
-            chunk_size=100,
-            chunk_overlap=10,
-            embedding_model="m",
-            qdrant_collection="kb_x",
-        )
+    document = make_document(knowledge_base_id=kb.id, filename="a.txt", content=b"hello")
+    document.status = DocumentStatus.indexed
+    run = TrainingRun(
+        knowledge_base_id=kb.id,
+        status=TrainingStatus.succeeded,
+        chunk_size=100,
+        chunk_overlap=10,
+        embedding_model="m",
+        qdrant_collection="kb_x",
     )
+    db_session.add_all([document, run])
+    await db_session.flush()
+    kb.active_training_run_id = run.id
     await db_session.commit()
 
     response = await client.post(f"/knowledge-bases/{kb.id}/retrain", json=RETRAIN_BODY)
     assert response.status_code == 409
+    assert "already trained" in response.json()["detail"]
     job_mock.assert_not_called()
+
+
+async def test_retrain_allows_incremental_when_untrained_docs_exist(
+    client: AsyncClient,
+    mock_s3: MagicMock,
+    job_mock: AsyncMock,
+    db_session: AsyncSession,
+) -> None:
+    kb = KnowledgeBase(name="KB", description="d", s3_prefix="p/")
+    db_session.add(kb)
+    await db_session.flush()
+    trained = make_document(knowledge_base_id=kb.id, filename="old.txt", content=b"old")
+    trained.status = DocumentStatus.indexed
+    untrained = make_document(knowledge_base_id=kb.id, filename="new.txt", content=b"new")
+    active = TrainingRun(
+        knowledge_base_id=kb.id,
+        status=TrainingStatus.succeeded,
+        chunking_method=ChunkingMethod.recursive,
+        chunk_size=600,
+        chunk_overlap=50,
+        chunking_config={
+            "method": "recursive",
+            "unit": "tokens",
+            "chunk_size": 600,
+            "chunk_overlap": 50,
+        },
+        embedding_model="m",
+        qdrant_collection="kb_live",
+    )
+    db_session.add_all([trained, untrained, active])
+    await db_session.flush()
+    kb.active_training_run_id = active.id
+    await db_session.commit()
+
+    response = await client.post(f"/knowledge-bases/{kb.id}/retrain", json=RETRAIN_BODY)
+    assert response.status_code == 202
+    body = response.json()
+    assert body["chunking_method"] == "recursive"
+    assert body["chunk_size"] == 600
+    assert body["qdrant_collection"] == "kb_live"
+    job_mock.assert_awaited_once()
 
 
 async def test_retrain_allows_recursive_chunking(
@@ -92,9 +147,7 @@ async def test_retrain_allows_recursive_chunking(
     job_mock: AsyncMock,
     db_session: AsyncSession,
 ) -> None:
-    kb = KnowledgeBase(name="KB", description="d", s3_prefix="p/")
-    db_session.add(kb)
-    await db_session.commit()
+    kb = await _kb_with_untrained(db_session)
 
     response = await client.post(
         f"/knowledge-bases/{kb.id}/retrain",
@@ -116,9 +169,7 @@ async def test_retrain_allows_semantic_chunking(
     job_mock: AsyncMock,
     db_session: AsyncSession,
 ) -> None:
-    kb = KnowledgeBase(name="KB", description="d", s3_prefix="p/")
-    db_session.add(kb)
-    await db_session.commit()
+    kb = await _kb_with_untrained(db_session)
 
     response = await client.post(
         f"/knowledge-bases/{kb.id}/retrain",
@@ -193,10 +244,7 @@ async def test_get_training_run_found_and_missing(
 
 
 async def _kb(session: AsyncSession) -> KnowledgeBase:
-    kb = KnowledgeBase(name="KB", description="d", s3_prefix="p/")
-    session.add(kb)
-    await session.commit()
-    return kb
+    return await _kb_with_untrained(session)
 
 
 async def test_retrain_hierarchical_records_settings(

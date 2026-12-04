@@ -10,6 +10,8 @@ from app.db.models import (
     Chunk,
     ChunkingMethod,
     ChunkLevel,
+    Document,
+    DocumentStatus,
     KnowledgeBase,
     TrainingRun,
     TrainingStatus,
@@ -39,37 +41,72 @@ async def retrain_knowledge_base(
             status_code=status.HTTP_404_NOT_FOUND, detail="Knowledge base not found"
         )
 
-    succeeded = await db.execute(
-        select(TrainingRun.id)
-        .where(
-            TrainingRun.knowledge_base_id == knowledge_base_id,
-            TrainingRun.status == TrainingStatus.succeeded,
-        )
-        .limit(1)
+    untrained_count = int(
+        (
+            await db.execute(
+                select(func.count())
+                .select_from(Document)
+                .where(
+                    Document.knowledge_base_id == knowledge_base_id,
+                    Document.status != DocumentStatus.indexed,
+                )
+            )
+        ).scalar_one()
     )
-    if succeeded.scalar_one_or_none() is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Knowledge base already trained; training can only run once",
+    if untrained_count == 0:
+        total = int(
+            (
+                await db.execute(
+                    select(func.count())
+                    .select_from(Document)
+                    .where(Document.knowledge_base_id == knowledge_base_id)
+                )
+            ).scalar_one()
         )
+        detail = (
+            "No documents uploaded for this knowledge base"
+            if total == 0
+            else "All documents are already trained"
+        )
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
 
     settings = get_settings()
     run_id = uuid4()
-    # Fixed and recursive chunking use chunk_size/chunk_overlap; hierarchical
-    # keeps its settings in chunking_config only.
-    sized = payload.chunking_method != ChunkingMethod.hierarchical
-    run = TrainingRun(
-        id=run_id,
-        knowledge_base_id=knowledge_base_id,
-        status=TrainingStatus.pending,
-        chunking_method=payload.chunking_method,
-        chunk_size=payload.chunk_size if sized else None,
-        chunk_overlap=payload.chunk_overlap if sized else None,
-        chunking_config=payload.chunking_config(),
-        vector_store=payload.vector_store,
-        embedding_model=settings.bedrock_embedding_model,
-        qdrant_collection=qdrant_store.run_collection_name(knowledge_base_id, run_id),
+    active = (
+        await db.get(TrainingRun, kb.active_training_run_id) if kb.active_training_run_id else None
     )
+
+    # Incremental trains keep the live collection and the same chunking settings
+    # so newly uploaded docs match what chat already searches.
+    if active is not None and active.status == TrainingStatus.succeeded:
+        run = TrainingRun(
+            id=run_id,
+            knowledge_base_id=knowledge_base_id,
+            status=TrainingStatus.pending,
+            chunking_method=active.chunking_method,
+            chunk_size=active.chunk_size,
+            chunk_overlap=active.chunk_overlap,
+            chunking_config=active.chunking_config,
+            vector_store=active.vector_store,
+            embedding_model=active.embedding_model,
+            qdrant_collection=active.qdrant_collection,
+        )
+    else:
+        # Fixed and recursive chunking use chunk_size/chunk_overlap; hierarchical
+        # keeps its settings in chunking_config only.
+        sized = payload.chunking_method != ChunkingMethod.hierarchical
+        run = TrainingRun(
+            id=run_id,
+            knowledge_base_id=knowledge_base_id,
+            status=TrainingStatus.pending,
+            chunking_method=payload.chunking_method,
+            chunk_size=payload.chunk_size if sized else None,
+            chunk_overlap=payload.chunk_overlap if sized else None,
+            chunking_config=payload.chunking_config(),
+            vector_store=payload.vector_store,
+            embedding_model=settings.bedrock_embedding_model,
+            qdrant_collection=qdrant_store.run_collection_name(knowledge_base_id, run_id),
+        )
     db.add(run)
     try:
         await db.commit()
