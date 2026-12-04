@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
@@ -23,6 +24,8 @@ class RetrainRequest(BaseModel):
 
     chunking_method: ChunkingMethod = ChunkingMethod.fixed
     vector_store: VectorStore = VectorStore.qdrant
+    # layout_ocr is Docling's layout model plus OCR. granite_vlm is Granite Docling.
+    parser: Literal["layout_ocr", "granite_vlm"] = "layout_ocr"
 
     # Fixed and recursive chunking, in tokens.
     chunk_size: int = Field(default=512, ge=50, le=20000)
@@ -64,7 +67,7 @@ class RetrainRequest(BaseModel):
     def chunking_config(self) -> dict:
         """The settings recorded on the training run."""
         if self.chunking_method == ChunkingMethod.hierarchical:
-            return {
+            config = {
                 "method": "hierarchical",
                 "unit": "tokens",
                 "encoding": ENCODING,
@@ -72,20 +75,23 @@ class RetrainRequest(BaseModel):
                 "child_tokens": self.child_chunk_tokens,
                 "child_overlap_tokens": self.child_overlap_tokens,
             }
-        if self.chunking_method == ChunkingMethod.semantic:
-            return {
+        elif self.chunking_method == ChunkingMethod.semantic:
+            config = {
                 "method": "semantic",
                 "unit": "words",
                 "max_words": self.chunk_size,
                 "percentile": self.chunk_overlap,
             }
-        return {
-            "method": self.chunking_method.value,
-            "unit": "tokens",
-            "encoding": ENCODING,
-            "chunk_size": self.chunk_size,
-            "chunk_overlap": self.chunk_overlap,
-        }
+        else:
+            config = {
+                "method": self.chunking_method.value,
+                "unit": "tokens",
+                "encoding": ENCODING,
+                "chunk_size": self.chunk_size,
+                "chunk_overlap": self.chunk_overlap,
+            }
+        config["parser"] = self.parser
+        return config
 
 
 class TrainingRunResponse(BaseModel):
