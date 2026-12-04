@@ -244,9 +244,7 @@ async def _build_index(session: AsyncSession, run: TrainingRun) -> BuildResult:
         try:
             raw = await asyncio.to_thread(s3.download_object, document.s3_key)
             parser = (run.chunking_config or {}).get("parser", "layout_ocr")
-            pages = await asyncio.to_thread(
-                parsing.extract_pages, document.filename, raw, parser
-            )
+            pages = await asyncio.to_thread(parsing.extract_pages, document.filename, raw, parser)
             chunks = await asyncio.to_thread(build_document_chunks, run, document, pages)
             if not chunks.searchable:
                 result.document_status[document.id] = DocumentStatus.failed
