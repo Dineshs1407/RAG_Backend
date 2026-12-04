@@ -8,13 +8,13 @@ from app.db.models import (
     Chunk,
     ChunkingMethod,
     ChunkLevel,
-    Document,
     KnowledgeBase,
     TrainingRun,
     TrainingStatus,
 )
 from app.services import bedrock_embeddings, bedrock_llm, qdrant_store, rag
 from app.services.bedrock_llm import ChatCompletionResult
+from tests.conftest import make_document
 
 
 def test_section_numbers_extracts_all_mentions() -> None:
@@ -92,21 +92,23 @@ async def _indexed_kb(
         embedding_model="embed",
         qdrant_collection="kb_x_run_1",
     )
-    document = Document(
+    document = make_document(
         knowledge_base_id=kb.id,
         filename="a.pdf",
+        content=b"x",
         content_type="application/pdf",
-        size_bytes=1,
         s3_key="p/a.pdf",
     )
     session.add_all([run, document])
     await session.flush()
     kb.active_training_run_id = run.id
+    version_id = document.current_version.id
     chunks = [
         Chunk(
             training_run_id=run.id,
             knowledge_base_id=kb.id,
             document_id=document.id,
+            version_id=version_id,
             level=ChunkLevel.leaf,
             page=index + 1,
             page_end=index + 1,

@@ -80,8 +80,9 @@ async def test_delete_knowledge_base(
     db_session: AsyncSession,
     monkeypatch,
 ) -> None:
-    from app.db.models import ChatThread, Document, DocumentStatus, TrainingRun
+    from app.db.models import ChatThread, DocumentStatus, TrainingRun
     from app.services import qdrant_store, s3
+    from tests.conftest import make_document
 
     delete_prefix = MagicMock()
     delete_index = MagicMock()
@@ -91,16 +92,14 @@ async def test_delete_knowledge_base(
     kb = KnowledgeBase(name="Gone", description="d", s3_prefix="gone-prefix/")
     db_session.add(kb)
     await db_session.flush()
-    db_session.add(
-        Document(
-            knowledge_base_id=kb.id,
-            filename="a.txt",
-            content_type="text/plain",
-            size_bytes=1,
-            s3_key="gone-prefix/a.txt",
-            status=DocumentStatus.uploaded,
-        )
+    document = make_document(
+        knowledge_base_id=kb.id,
+        filename="a.txt",
+        content=b"x",
+        s3_key="gone-prefix/a.txt",
     )
+    document.status = DocumentStatus.uploaded
+    db_session.add(document)
     db_session.add(
         TrainingRun(
             knowledge_base_id=kb.id,

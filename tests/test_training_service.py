@@ -17,6 +17,7 @@ from app.db.models import (
     TrainingStatus,
 )
 from app.services import bedrock_embeddings, qdrant_store, s3, training
+from tests.conftest import make_document
 
 
 @pytest.fixture
@@ -69,11 +70,10 @@ async def _seed(
     session.add(run)
     for filename in filenames:
         session.add(
-            Document(
+            make_document(
                 knowledge_base_id=kb.id,
                 filename=filename,
-                content_type="text/plain",
-                size_bytes=1,
+                content=b"x",
                 s3_key=f"{kb.id}/{filename}",
             )
         )
@@ -115,6 +115,8 @@ async def test_training_succeeds_and_activates_the_new_index(
     upsert = qdrant["upsert_points"].call_args.kwargs
     assert upsert["ids"] == [str(chunk.id) for chunk in sorted(chunks, key=lambda c: c.chunk_index)]
     assert all("text" not in payload for payload in upsert["payloads"])
+    assert all(payload.get("version_id") for payload in upsert["payloads"])
+    assert all(chunk.version_id is not None for chunk in chunks)
 
 
 async def test_hierarchical_training_stores_parents_and_embeds_children(
@@ -230,6 +232,9 @@ async def test_training_continues_past_bad_document(
     assert "blank.txt" in run.error and "broken.txt" in run.error
     qdrant["upsert_points"].assert_called_once()
 
+    # Training commits in another session that shares this bind; drop the local
+    # identity map so status reads come from the database.
+    db_session.expire_all()
     statuses = {
         document.filename: document.status
         for document in (await db_session.execute(select(Document))).scalars()

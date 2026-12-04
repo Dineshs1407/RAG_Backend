@@ -114,6 +114,7 @@ class ChunkResponse(BaseModel):
     id: UUID
     training_run_id: UUID
     document_id: UUID
+    version_id: UUID
     parent_id: UUID | None
     level: ChunkLevel
     page: int | None

@@ -103,6 +103,9 @@ class KnowledgeBase(Base):
 
 class Document(Base):
     __tablename__ = "documents"
+    __table_args__ = (
+        Index("ix_documents_knowledge_base_id_filename", "knowledge_base_id", "filename"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     knowledge_base_id: Mapped[uuid.UUID] = mapped_column(
@@ -117,11 +120,59 @@ class Document(Base):
         nullable=False,
         default=DocumentStatus.uploaded,
     )
+    # Points at the stored copy of this file (one version per accepted upload).
+    current_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(
+            "document_versions.id",
+            name="fk_documents_current_version_id",
+            ondelete="SET NULL",
+            use_alter=True,
+            deferrable=True,
+            initially="deferred",
+        ),
+        nullable=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
     knowledge_base: Mapped[KnowledgeBase] = relationship(back_populates="documents")
+    versions: Mapped[list["DocumentVersion"]] = relationship(
+        back_populates="document",
+        foreign_keys="DocumentVersion.document_id",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    current_version: Mapped["DocumentVersion | None"] = relationship(
+        foreign_keys=[current_version_id],
+        post_update=True,
+    )
+
+
+class DocumentVersion(Base):
+    """One stored copy of an accepted upload. Content identity is content_hash."""
+
+    __tablename__ = "document_versions"
+    __table_args__ = (
+        Index("ix_document_versions_document_id", "document_id"),
+        Index("ix_document_versions_content_hash", "content_hash"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), nullable=False
+    )
+    content_hash: Mapped[str] = mapped_column(String(80), nullable=False)
+    filename: Mapped[str] = mapped_column(String(512), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    document: Mapped[Document] = relationship(
+        back_populates="versions",
+        foreign_keys=[document_id],
+    )
 
 
 class TrainingRun(Base):
@@ -195,6 +246,7 @@ class Chunk(Base):
         Index("ix_chunks_training_run_id", "training_run_id"),
         Index("ix_chunks_parent_id", "parent_id"),
         Index("ix_chunks_document_id", "document_id"),
+        Index("ix_chunks_version_id", "version_id"),
         Index("ix_chunks_knowledge_base_id", "knowledge_base_id"),
     )
 
@@ -207,6 +259,11 @@ class Chunk(Base):
     )
     document_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), nullable=False
+    )
+    version_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("document_versions.id", ondelete="CASCADE"),
+        nullable=False,
     )
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("chunks.id", ondelete="CASCADE"), nullable=True

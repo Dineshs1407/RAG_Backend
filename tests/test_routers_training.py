@@ -8,13 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import (
     Chunk,
     ChunkLevel,
-    Document,
     KnowledgeBase,
     TrainingRun,
     TrainingStatus,
 )
 from app.services import qdrant_store
 from app.services import training as training_service
+from tests.conftest import make_document
 
 RETRAIN_BODY = {
     "chunking_method": "fixed",
@@ -301,16 +301,21 @@ async def test_training_run_chunks_and_counts(
         embedding_model="m",
         qdrant_collection="kb_x",
     )
-    document = Document(
+    document = make_document(
         knowledge_base_id=kb.id,
         filename="a.pdf",
+        content=b"x",
         content_type="application/pdf",
-        size_bytes=1,
         s3_key="p/a.pdf",
     )
     db_session.add_all([run, document])
     await db_session.flush()
-    common = {"training_run_id": run.id, "knowledge_base_id": kb.id, "document_id": document.id}
+    common = {
+        "training_run_id": run.id,
+        "knowledge_base_id": kb.id,
+        "document_id": document.id,
+        "version_id": document.current_version.id,
+    }
     parent = Chunk(
         level=ChunkLevel.parent,
         page=1,

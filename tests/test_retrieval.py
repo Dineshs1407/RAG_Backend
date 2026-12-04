@@ -15,6 +15,7 @@ def make_chunk(level: ChunkLevel, *, parent_id=None, index=0, text="text", start
         training_run_id=uuid.uuid4(),
         knowledge_base_id=uuid.uuid4(),
         document_id=uuid.UUID(int=1),
+        version_id=uuid.uuid4(),
         parent_id=parent_id,
         level=level,
         page=1,

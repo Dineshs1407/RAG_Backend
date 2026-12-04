@@ -4,7 +4,9 @@ from uuid import uuid4
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Document, KnowledgeBase
+from app.db.models import KnowledgeBase
+from app.services.content_hash import sha256_hex
+from tests.conftest import make_document
 
 
 async def _kb(session: AsyncSession) -> KnowledgeBase:
@@ -24,20 +26,15 @@ async def test_list_documents_returns_uploaded_files(
     client: AsyncClient, mock_s3: MagicMock, db_session: AsyncSession
 ) -> None:
     kb = await _kb(db_session)
-    db_session.add(
-        Document(
-            knowledge_base_id=kb.id,
-            filename="a.txt",
-            content_type="text/plain",
-            size_bytes=3,
-            s3_key="k/a.txt",
-        )
-    )
+    db_session.add(make_document(knowledge_base_id=kb.id, filename="a.txt", content=b"abc"))
     await db_session.commit()
 
     response = await client.get(f"/knowledge-bases/{kb.id}/documents")
     assert response.status_code == 200
-    assert response.json()[0]["filename"] == "a.txt"
+    body = response.json()[0]
+    assert body["filename"] == "a.txt"
+    assert body["content_hash"] == sha256_hex(b"abc")
+    assert body["version_id"]
 
 
 async def test_upload_document_success(
@@ -55,7 +52,67 @@ async def test_upload_document_success(
     assert body["filename"] == "notes.txt"
     assert body["size_bytes"] == 5
     assert body["status"] == "uploaded"
+    assert body["content_hash"] == sha256_hex(b"hello")
+    assert body["version_id"]
     mock_s3.put_object.assert_called_once()
+
+
+async def test_upload_document_rejects_duplicate_filename_and_hash(
+    client: AsyncClient, mock_s3: MagicMock, db_session: AsyncSession
+) -> None:
+    kb = await _kb(db_session)
+    first = await client.post(
+        f"/knowledge-bases/{kb.id}/documents",
+        files={"file": ("notes.txt", b"hello", "text/plain")},
+    )
+    assert first.status_code == 201
+
+    second = await client.post(
+        f"/knowledge-bases/{kb.id}/documents",
+        files={"file": ("notes.txt", b"hello", "text/plain")},
+    )
+    assert second.status_code == 409
+    detail = second.json()["detail"]
+    assert detail["document_id"] == first.json()["id"]
+    assert detail["content_hash"] == sha256_hex(b"hello")
+    assert mock_s3.put_object.call_count == 1
+
+
+async def test_upload_document_accepts_same_hash_different_filename(
+    client: AsyncClient, mock_s3: MagicMock, db_session: AsyncSession
+) -> None:
+    kb = await _kb(db_session)
+    first = await client.post(
+        f"/knowledge-bases/{kb.id}/documents",
+        files={"file": ("a.txt", b"same", "text/plain")},
+    )
+    second = await client.post(
+        f"/knowledge-bases/{kb.id}/documents",
+        files={"file": ("b.txt", b"same", "text/plain")},
+    )
+    assert first.status_code == 201
+    assert second.status_code == 201
+    assert first.json()["id"] != second.json()["id"]
+    assert first.json()["content_hash"] == second.json()["content_hash"]
+    assert mock_s3.put_object.call_count == 2
+
+
+async def test_upload_document_accepts_same_filename_different_hash(
+    client: AsyncClient, mock_s3: MagicMock, db_session: AsyncSession
+) -> None:
+    kb = await _kb(db_session)
+    first = await client.post(
+        f"/knowledge-bases/{kb.id}/documents",
+        files={"file": ("notes.txt", b"one", "text/plain")},
+    )
+    second = await client.post(
+        f"/knowledge-bases/{kb.id}/documents",
+        files={"file": ("notes.txt", b"two", "text/plain")},
+    )
+    assert first.status_code == 201
+    assert second.status_code == 201
+    assert first.json()["id"] != second.json()["id"]
+    assert first.json()["content_hash"] != second.json()["content_hash"]
 
 
 async def test_upload_document_unknown_kb_is_404(client: AsyncClient, mock_s3: MagicMock) -> None:

@@ -82,11 +82,15 @@ def build_document_chunks(
     pages: list[parsing.PageText],
 ) -> DocumentChunks:
     """Turn one document's pages into Chunk rows for the run's method."""
+    if document.current_version_id is None:
+        raise ValueError(f"Document {document.id} has no current version")
+
     result = DocumentChunks()
     common = {
         "training_run_id": run.id,
         "knowledge_base_id": run.knowledge_base_id,
         "document_id": document.id,
+        "version_id": document.current_version_id,
     }
 
     if run.chunking_method == ChunkingMethod.hierarchical:
@@ -172,6 +176,7 @@ def _point_payload(chunk: Chunk, document: Document) -> dict:
         "parent_id": str(chunk.parent_id) if chunk.parent_id else None,
         "knowledge_base_id": str(chunk.knowledge_base_id),
         "document_id": str(chunk.document_id),
+        "version_id": str(chunk.version_id),
         "training_run_id": str(chunk.training_run_id),
         "filename": document.filename,
         "page": chunk.page,

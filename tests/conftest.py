@@ -27,6 +27,8 @@ os.environ.setdefault("QDRANT_URL", "http://localhost:6333")
 os.environ.setdefault("QDRANT_API_KEY", "test-qdrant-key")
 os.environ.setdefault("BEDROCK_API_KEY", "test-bedrock-key")
 
+from uuid import uuid4
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
@@ -34,8 +36,45 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.core.config import get_settings
 from app.db.base import Base
+from app.db.models import Document, DocumentVersion
 from app.db.session import get_db
 from app.main import app
+from app.services.content_hash import sha256_hex
+
+
+def make_document(
+    *,
+    knowledge_base_id,
+    filename: str,
+    content: bytes = b"x",
+    content_type: str = "text/plain",
+    s3_key: str | None = None,
+    content_hash: str | None = None,
+) -> Document:
+    """Build a Document with its current DocumentVersion (not yet flushed).
+
+    ``current_version`` uses post_update so the circular FK is written after
+    both rows exist.
+    """
+    document_id = uuid4()
+    version_id = uuid4()
+    document = Document(
+        id=document_id,
+        knowledge_base_id=knowledge_base_id,
+        filename=filename,
+        content_type=content_type,
+        size_bytes=len(content),
+        s3_key=s3_key or f"{knowledge_base_id}/{document_id}/{filename}",
+    )
+    version = DocumentVersion(
+        id=version_id,
+        document_id=document_id,
+        content_hash=content_hash or sha256_hex(content),
+        filename=filename,
+    )
+    document.versions.append(version)
+    document.current_version = version
+    return document
 
 
 @pytest.fixture(autouse=True)
