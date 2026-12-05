@@ -25,6 +25,9 @@ dependencies = [
   "sentence-transformers>=3.3",
   "spacy>=3.8",
   "alembic>=1.14",
+  "torch>=2.6,<3",
+  "torchvision>=0.20,<1",
+  "mlx-vlm>=0.7.0,<1.0.0 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
 ]
 
 [project.scripts]
@@ -70,4 +73,15 @@ source = ["app"]
 # inside FastAPI handlers when driven by httpx ASGITransport.
 core = "sysmon"
 omit = ["app/db/session.py", "main.py"]
+
+# PyPI's Windows torch wheel is CPU-only. CUDA 13.2 wheels live on PyTorch's index.
+# Linux already gets CUDA 13.2 from PyPI, and macOS has no CUDA.
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu132", marker = "sys_platform == 'win32'" }]
+torchvision = [{ index = "pytorch-cu132", marker = "sys_platform == 'win32'" }]
 
