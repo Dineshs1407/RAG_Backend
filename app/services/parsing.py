@@ -40,9 +40,10 @@ def _disable_hub_kernels_without_triton() -> None:
 
 _disable_hub_kernels_without_triton()
 
-ALLOWED_EXTENSIONS = {".pdf", ".txt", ".md", ".docx"}
+ALLOWED_EXTENSIONS = {".pdf", ".doc", ".docx", ".txt", ".md"}
 ALLOWED_CONTENT_TYPES = {
     "application/pdf",
+    "application/msword",
     "text/plain",
     "text/markdown",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -63,7 +64,7 @@ def is_allowed_filename(filename: str) -> bool:
 
 def source_type_for(filename: str) -> str:
     suffix = Path(filename).suffix.lower().lstrip(".")
-    if suffix in {"pdf", "txt", "md", "docx"}:
+    if suffix in {"pdf", "doc", "docx", "txt", "md"}:
         return suffix
     return "txt"
 
@@ -172,11 +173,16 @@ def _converter(parser: ParserName) -> DocumentConverter:
         )
     )
     return DocumentConverter(
+<<<<<<< HEAD
         allowed_formats=[InputFormat.PDF, InputFormat.DOCX, InputFormat.MD],
         format_options={
             InputFormat.PDF: pdf_option,
             InputFormat.DOCX: docx_option,
         },
+=======
+        allowed_formats=[InputFormat.PDF, InputFormat.DOCX, InputFormat.DOC],
+        format_options={InputFormat.PDF: pdf_option},
+>>>>>>> 0f20036 (File type handeling)
     )
 
 
@@ -227,11 +233,11 @@ def extract_pages(
     suffix = Path(filename).suffix.lower()
     source_type = source_type_for(filename)
 
-    if suffix == ".md":
+    if suffix in {".txt", ".md"}:
         text = content.decode("utf-8", errors="ignore")
         return [PageText(page=None, text=text, source_type=source_type)]
 
-    if suffix not in {".pdf", ".docx", ".txt"}:
+    if suffix not in {".pdf", ".doc", ".docx"}:
         raise ValueError(f"Unsupported file type: {suffix}")
 
     if parser not in ("layout_ocr", "smol_docling"):

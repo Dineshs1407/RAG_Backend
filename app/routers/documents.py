@@ -64,7 +64,7 @@ async def upload_document(
     if not parsing.is_allowed_filename(filename):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Allowed file types: PDF, TXT, MD, DOCX",
+            detail="Allowed file types: PDF, DOC, DOCX, TXT, MD",
         )
 
     content = await file.read()

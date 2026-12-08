@@ -11,11 +11,14 @@ from app.services import parsing
 def test_allowed_filename_checks_extension_case_insensitively() -> None:
     assert parsing.is_allowed_filename("notes.PDF")
     assert parsing.is_allowed_filename("readme.md")
+    assert parsing.is_allowed_filename("brief.DOC")
     assert not parsing.is_allowed_filename("image.png")
+    assert not parsing.is_allowed_filename("sheet.csv")
 
 
 def test_source_type_for_known_and_unknown_extensions() -> None:
     assert parsing.source_type_for("a.docx") == "docx"
+    assert parsing.source_type_for("a.doc") == "doc"
     assert parsing.source_type_for("a.weird") == "txt"
 
 
@@ -27,10 +30,20 @@ def test_extract_pages_plain_text() -> None:
     assert pages[0].source_type == "txt"
 
 
-def test_extract_pages_markdown() -> None:
-    pages = parsing.extract_pages("readme.md", b"# Title")
-    assert pages[0].source_type == "md"
-    assert pages[0].text == "# Title"
+def test_extract_pages_text_and_markdown_skip_docling(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail_converter(parser: str) -> None:
+        raise AssertionError(f"Docling should not run for plain text ({parser})")
+
+    monkeypatch.setattr(parsing, "_converter", fail_converter)
+
+    text_pages = parsing.extract_pages("notes.txt", "café".encode())
+    assert text_pages[0].text == "café"
+    assert text_pages[0].page is None
+    assert text_pages[0].source_type == "txt"
+
+    markdown_pages = parsing.extract_pages("readme.md", b"# Title")
+    assert markdown_pages[0].text == "# Title"
+    assert markdown_pages[0].source_type == "md"
 
 
 def test_extract_pages_pdf_numbers_each_page() -> None:

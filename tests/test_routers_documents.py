@@ -132,7 +132,20 @@ async def test_upload_document_rejects_unsupported_type(
         files={"file": ("image.png", b"\x89PNG", "image/png")},
     )
     assert response.status_code == 400
-    assert "Allowed file types" in response.json()["detail"]
+    assert response.json()["detail"] == "Allowed file types: PDF, DOC, DOCX, TXT, MD"
+
+
+async def test_upload_document_accepts_doc(
+    client: AsyncClient, mock_s3: MagicMock, db_session: AsyncSession
+) -> None:
+    kb = await _kb(db_session)
+    response = await client.post(
+        f"/knowledge-bases/{kb.id}/documents",
+        files={"file": ("brief.doc", b"legacy", "application/msword")},
+    )
+    assert response.status_code == 201
+    assert response.json()["filename"] == "brief.doc"
+    assert response.json()["status"] == "uploaded"
 
 
 async def test_upload_document_rejects_empty_file(
