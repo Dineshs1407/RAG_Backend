@@ -173,16 +173,11 @@ def _converter(parser: ParserName) -> DocumentConverter:
         )
     )
     return DocumentConverter(
-<<<<<<< HEAD
-        allowed_formats=[InputFormat.PDF, InputFormat.DOCX, InputFormat.MD],
+        allowed_formats=[InputFormat.PDF, InputFormat.DOCX, InputFormat.DOC, InputFormat.MD],
         format_options={
             InputFormat.PDF: pdf_option,
             InputFormat.DOCX: docx_option,
         },
-=======
-        allowed_formats=[InputFormat.PDF, InputFormat.DOCX, InputFormat.DOC],
-        format_options={InputFormat.PDF: pdf_option},
->>>>>>> 0f20036 (File type handeling)
     )
 
 
