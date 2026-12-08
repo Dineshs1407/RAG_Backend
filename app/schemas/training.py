@@ -24,8 +24,8 @@ class RetrainRequest(BaseModel):
 
     chunking_method: ChunkingMethod = ChunkingMethod.fixed
     vector_store: VectorStore = VectorStore.qdrant
-    # layout_ocr is Docling's layout model plus OCR. granite_vlm is Granite Docling.
-    parser: Literal["layout_ocr", "granite_vlm"] = "layout_ocr"
+    # layout_ocr is Docling's layout model plus OCR. smol_docling is SmolDocling.
+    parser: Literal["layout_ocr", "smol_docling"] = "layout_ocr"
 
     # Fixed and recursive chunking, in tokens.
     chunk_size: int = Field(default=512, ge=50, le=20000)

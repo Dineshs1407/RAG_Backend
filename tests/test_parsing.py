@@ -66,6 +66,53 @@ def test_extract_text_joins_all_pages() -> None:
     assert parsing.extract_text("notes.txt", b"alpha") == "alpha"
 
 
+def test_layout_ocr_describes_pictures() -> None:
+    options = parsing._picture_description("cpu")
+    assert options.prompt.startswith("Describe this image")
+    assert options.generation_config["max_new_tokens"] == 512
+    assert options.picture_area_threshold == 0.0
+
+
+def test_smol_docling_describes_pictures(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(parsing, "_inference_device", lambda: "cpu")
+    converter = parsing._converter("smol_docling")
+    options = converter.format_to_options[parsing.InputFormat.PDF].pipeline_options
+    assert options.do_picture_description is True
+    assert options.generate_page_images is True
+    assert options.generate_picture_images is True
+    assert options.picture_description_options.prompt.startswith("Describe this image")
+
+
+def test_picture_caption_is_kept_when_markdown_drops_it() -> None:
+    picture = type(
+        "Picture",
+        (),
+        {
+            "meta": type(
+                "Meta",
+                (),
+                {
+                    "description": type(
+                        "Description",
+                        (),
+                        {"text": "A bar chart of quarterly revenue."},
+                    )()
+                },
+            )(),
+            "annotations": (),
+            "prov": (type("Provenance", (), {"page_no": 1})(),),
+        },
+    )()
+    document = type("Document", (), {"pictures": (picture,)})()
+
+    text = parsing._with_picture_descriptions(document, "", page_no=1)
+    assert text == "A bar chart of quarterly revenue."
+    unchanged = parsing._with_picture_descriptions(
+        document, "A bar chart of quarterly revenue.", page_no=1
+    )
+    assert unchanged == "A bar chart of quarterly revenue."
+
+
 def test_inference_device_is_gpu_or_cpu() -> None:
     device = parsing._inference_device()
     assert device == "cpu" or device == "mps" or device.startswith("cuda")
