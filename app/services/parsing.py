@@ -193,9 +193,7 @@ def _picture_caption(picture: object) -> str:
     return ""
 
 
-def _with_picture_descriptions(
-    document: object, markdown: str, page_no: int | None = None
-) -> str:
+def _with_picture_descriptions(document: object, markdown: str, page_no: int | None = None) -> str:
     """Keep picture captions in the text that gets indexed.
 
     Markdown export includes a caption when it is stored on the picture. This
@@ -263,9 +261,7 @@ def extract_pages(
             )
             for page in sorted(document.pages)
         ]
-    text = _with_picture_descriptions(
-        document, document.export_to_markdown(image_placeholder="")
-    )
+    text = _with_picture_descriptions(document, document.export_to_markdown(image_placeholder=""))
     return [PageText(page=None, text=text, source_type=source_type)]
 
 
