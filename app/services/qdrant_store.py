@@ -44,11 +44,25 @@ def create_collection(collection_name: str, vector_size: int) -> None:
     )
 
 
+def _collection_vector_size(collection_name: str) -> int | None:
+    vectors = get_qdrant_client().get_collection(collection_name).config.params.vectors
+    size = getattr(vectors, "size", None)
+    if isinstance(size, int):
+        return size
+    return None
+
+
 def ensure_collection(collection_name: str, vector_size: int) -> None:
-    """Create the collection only when it is missing (used for incremental trains)."""
+    """Create the collection when it is missing or its vector size does not match.
+
+    Incremental trains reuse the live collection. A collection built at the old
+    10247 size cannot take the 1024-dimension vectors Titan returns.
+    """
     client = get_qdrant_client()
     if client.collection_exists(collection_name):
-        return
+        if _collection_vector_size(collection_name) == vector_size:
+            return
+        client.delete_collection(collection_name)
     client.create_collection(
         collection_name=collection_name,
         vectors_config=qmodels.VectorParams(size=vector_size, distance=qmodels.Distance.COSINE),

@@ -1,6 +1,7 @@
 import io
 import logging
 import os
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -39,6 +40,37 @@ def _disable_hub_kernels_without_triton() -> None:
 
 
 _disable_hub_kernels_without_triton()
+
+_LIBREOFFICE_CANDIDATES = (
+    Path(r"C:\Program Files\LibreOffice\program\soffice.com"),
+    Path(r"C:\Program Files\LibreOffice\program\soffice.exe"),
+    Path(r"C:\Program Files (x86)\LibreOffice\program\soffice.com"),
+    Path(r"C:\Program Files (x86)\LibreOffice\program\soffice.exe"),
+    Path("/Applications/LibreOffice.app/Contents/MacOS/soffice"),
+)
+
+
+def _enable_libreoffice() -> str | None:
+    """Point Docling at LibreOffice so a legacy .doc can be converted to .docx.
+
+    Windows uses soffice.com. A Mac uses the LibreOffice.app binary, and either
+    platform can also expose soffice on PATH.
+    """
+    configured = os.environ.get("DOCLING_LIBREOFFICE_CMD")
+    if configured:
+        return configured
+    for candidate in _LIBREOFFICE_CANDIDATES:
+        if candidate.is_file():
+            os.environ["DOCLING_LIBREOFFICE_CMD"] = str(candidate)
+            logger.info("Using LibreOffice at %s", candidate)
+            return str(candidate)
+    found = shutil.which("soffice") or shutil.which("libreoffice")
+    if found:
+        os.environ["DOCLING_LIBREOFFICE_CMD"] = found
+        logger.info("Using LibreOffice at %s", found)
+        return found
+    return None
+
 
 ALLOWED_EXTENSIONS = {".pdf", ".doc", ".docx", ".txt", ".md"}
 ALLOWED_CONTENT_TYPES = {
@@ -237,6 +269,13 @@ def extract_pages(
 
     if parser not in ("layout_ocr", "smol_docling"):
         raise ValueError(f"Unsupported parser: {parser}")
+
+    if suffix == ".doc" and _enable_libreoffice() is None:
+        raise ValueError(
+            f"{filename} is a legacy Word file. "
+            "LibreOffice is required to convert it before parsing."
+        )
+    _enable_libreoffice()
 
     converter = _converter(parser)
     with io.BytesIO(content) as stream:

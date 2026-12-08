@@ -70,6 +70,12 @@ def test_extract_pages_docx_joins_paragraphs() -> None:
     assert pages[0].source_type == "docx"
 
 
+def test_doc_requires_libreoffice(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(parsing, "_enable_libreoffice", lambda: None)
+    with pytest.raises(ValueError, match="LibreOffice"):
+        parsing.extract_pages("notes.doc", b"not a real doc")
+
+
 def test_extract_pages_rejects_unsupported_type() -> None:
     with pytest.raises(ValueError, match="Unsupported file type"):
         parsing.extract_pages("image.png", b"\x89PNG")

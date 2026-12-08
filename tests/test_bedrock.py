@@ -32,8 +32,26 @@ def test_embed_texts_truncates_long_input(fake_runtime: MagicMock) -> None:
 
     assert vectors == [[0.1, 0.2]]
     body = json.loads(fake_runtime.invoke_model.call_args.kwargs["body"])
-    assert len(body["inputText"]) == 8000
-    assert body["normalize"] is True
+    assert body == {"inputText": "x" * 8000, "dimensions": 1024, "normalize": True}
+
+
+def test_embed_texts_replaces_unsupported_dimension(
+    fake_runtime: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        bedrock_embeddings,
+        "get_settings",
+        lambda: SimpleNamespace(
+            bedrock_embedding_model="amazon.titan-embed-text-v2:0",
+            embedding_dimensions=10247,
+        ),
+    )
+    fake_runtime.invoke_model.return_value = _embedding_response([0.1])
+
+    bedrock_embeddings.embed_texts(["hi"])
+
+    body = json.loads(fake_runtime.invoke_model.call_args.kwargs["body"])
+    assert body == {"inputText": "hi", "dimensions": 1024, "normalize": True}
 
 
 def test_embed_texts_raises_when_embedding_missing(fake_runtime: MagicMock) -> None:

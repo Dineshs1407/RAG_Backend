@@ -230,14 +230,11 @@ async def _build_index(session: AsyncSession, run: TrainingRun) -> BuildResult:
             else "No documents uploaded for this knowledge base"
         )
 
+    vector_size = bedrock_embeddings.titan_dimensions(settings.embedding_dimensions)
     if is_incremental:
-        await asyncio.to_thread(
-            qdrant_store.ensure_collection, run.qdrant_collection, settings.embedding_dimensions
-        )
+        await asyncio.to_thread(qdrant_store.ensure_collection, run.qdrant_collection, vector_size)
     else:
-        await asyncio.to_thread(
-            qdrant_store.create_collection, run.qdrant_collection, settings.embedding_dimensions
-        )
+        await asyncio.to_thread(qdrant_store.create_collection, run.qdrant_collection, vector_size)
 
     result = BuildResult(doc_count=len(documents), incremental=is_incremental)
     for document in documents:

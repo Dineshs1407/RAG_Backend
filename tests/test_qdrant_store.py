@@ -67,6 +67,31 @@ def test_create_collection_replaces_existing(fake_client: MagicMock) -> None:
     assert fake_client.create_collection.call_args.kwargs["collection_name"] == "kb_x_run_1"
 
 
+def test_ensure_collection_recreates_when_vector_size_differs(fake_client: MagicMock) -> None:
+    fake_client.collection_exists.return_value = True
+    fake_client.get_collection.return_value = SimpleNamespace(
+        config=SimpleNamespace(params=SimpleNamespace(vectors=SimpleNamespace(size=10247)))
+    )
+
+    qdrant_store.ensure_collection("kb_x_run_1", 1024)
+
+    fake_client.delete_collection.assert_called_once_with("kb_x_run_1")
+    vectors = fake_client.create_collection.call_args.kwargs["vectors_config"]
+    assert vectors.size == 1024
+
+
+def test_ensure_collection_keeps_a_matching_collection(fake_client: MagicMock) -> None:
+    fake_client.collection_exists.return_value = True
+    fake_client.get_collection.return_value = SimpleNamespace(
+        config=SimpleNamespace(params=SimpleNamespace(vectors=SimpleNamespace(size=1024)))
+    )
+
+    qdrant_store.ensure_collection("kb_x_run_1", 1024)
+
+    fake_client.delete_collection.assert_not_called()
+    fake_client.create_collection.assert_not_called()
+
+
 def test_create_collection_creates_when_missing(fake_client: MagicMock) -> None:
     fake_client.collection_exists.return_value = False
     qdrant_store.create_collection("kb_x_run_1", 1024)

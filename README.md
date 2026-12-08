@@ -7,9 +7,17 @@ FastAPI service for knowledge bases, Neon S3 uploads, Qdrant training, and Bedro
 ```bash
 cd RAG_Backend
 cp .env.example .env   # fill secrets
-uv sync                # or: pip install -e .
+uv sync
 uv run --env-file .env main.py
 ```
+
+`uv sync` reads `pyproject.toml` and `uv.lock` and installs the GPU build for the machine you pulled onto:
+
+- **Windows:** CUDA 13.2 PyTorch (`torch` and `torchvision` from the `cu132` index). Needs an NVIDIA driver new enough for CUDA 13.2.
+- **Mac (Apple Silicon):** PyTorch with Metal, plus `mlx-vlm` so SmolDocling and SmolVLM run on the GPU.
+- **Linux:** the PyPI CUDA build of PyTorch.
+
+Use `uv sync`, not `pip install`. Pip ignores the Windows CUDA index and installs a CPU-only torch.
 
 `main.py` also loads `.env` from the backend root, so `uv run main.py` works too.
 
